@@ -5,7 +5,7 @@ const CARS = DATA.cars;
 const BY_ID = new Map(CARS.map(c => [c.id, c]));
 let COMMENTS = DATA.comments.filter(c => BY_ID.has(c.car));
 const CFG = window.DOU_CONFIG || {};
-const sb = (window.supabase && CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY) : null;
+const sb = (window.supabase && CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { flowType: 'pkce' } }) : null;
 let remote = false, isAdmin = false;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -26,6 +26,8 @@ let myCars = new Set();
 let weekTop = null; // [{car_id, views}] for the current week, from Supabase
 let profile = store.get('profile', null); // {public_id, nickname, avatar}
 let wxLogged = store.get('wx', false);
+let acct = store.get('acct', null); // {email} when signed in with an email account
+const loggedIn = () => wxLogged || !!acct;
 if (profile?.nickname && !nickname) nickname = profile.nickname;
 const COLS = 'id,name,brand,model,scale,wide,wide_link,len,wb,ft,rt,cover,thumb,ratio,finished,scan,parts,note,by_name,by_id,avatar,views,base_likes,like_count,week,week_key,created_ms,status';
 const BRANDS = ['田宫', '青岛社', '长谷川', '富士美', '京商', '其他'];
@@ -927,6 +929,7 @@ async function checkAdmin(session) {
   if (session) { const { data } = await sb.rpc('is_admin'); isAdmin = !!data; }
   document.body.classList.toggle('admin', isAdmin);
   $('#adminLink').textContent = isAdmin ? '退出管理' : '管理员';
+  if (session && !acct && !authBusy) finishAccountLogin().then(d => afterAccountLogin(d, { stay: true }), e => console.warn(e)); // e.g. came back from the email-confirmation link
 }
 function renderComments(id, list) {
   const box = $('#cmList'); if (!box) return;
@@ -981,23 +984,9 @@ async function hideCar(id) {
   closeDetail(); currentPage = null; render(); toast('已隐藏');
 }
 function adminLogin() {
-  if (isAdmin) { sb.auth.signOut().then(() => { checkAdmin(null); toast('已退出管理'); }); return; }
+  if (isAdmin) { logout(); return; }
   if (!sb) return toast('未连接数据库');
-  const el = document.createElement('div'); el.className = 'cal';
-  el.innerHTML = `<form class="login-card" id="loginForm"><h2>管理员登录</h2><p class="muted">登录后可删除任何评论、隐藏车壳。</p>
-    <input type="email" id="lEmail" placeholder="邮箱" autocomplete="username" required><input type="password" id="lPass" placeholder="密码" autocomplete="current-password" required>
-    <p class="login-err" id="lErr"></p><div style="display:flex;gap:10px"><button type="button" class="btn secondary" id="lCancel">取消</button><button class="btn primary" type="submit">登录</button></div></form>`;
-  document.body.appendChild(el);
-  const close = () => el.remove();
-  $('#lCancel', el).onclick = close;
-  $('#loginForm', el).onsubmit = async e => {
-    e.preventDefault();
-    const { data, error } = await sb.auth.signInWithPassword({ email: $('#lEmail', el).value.trim(), password: $('#lPass', el).value });
-    if (error) { $('#lErr', el).textContent = '登录失败：' + error.message; return; }
-    await checkAdmin(data.session);
-    if (!isAdmin) { $('#lErr', el).textContent = '这个账号还不是管理员'; await sb.auth.signOut(); return; }
-    close(); toast('已进入管理模式'); if (sheetOpen) loadComments(route().arg);
-  };
+  authDialog('login', { admin: true });
 }
 function footMeta() {
   $('#footMeta').innerHTML = remote
@@ -1020,7 +1009,7 @@ function profileHead({ avatar, name, sub, stats, editable }) {
     <div class="profile-top">
       <button class="profile-avatar ${editable ? 'editable' : ''}" ${editable ? 'id="avatarBtn" aria-label="更换头像"' : 'tabindex="-1"'}>${avatarHtml(avatar, name)}${editable ? '<i>更换</i>' : ''}</button>
       <div class="profile-name"><p class="eyebrow">${editable ? 'DOU / PROFILE' : 'GARAGE'}</p><h1>${esc(name)}</h1><p class="muted">${sub}</p></div>
-      ${editable ? `<div class="profile-actions"><button class="btn secondary small" id="editName">编辑昵称</button>${wxLogged ? '<button class="btn small secondary" id="wxLogout">退出微信登录</button>' : `<button class="btn small wx-btn" id="wxLoginBtn">${WX_ICON} 微信登录</button>`}</div>` : ''}
+      ${editable ? `<div class="profile-actions"><button class="btn secondary small" id="editName">编辑昵称</button>${accountButtons()}</div>` : ''}
     </div>
     <div class="profile-stats"><div><b>${stats.n}</b><span>投稿</span></div><div><b>${stats.likes}</b><span>获赞</span></div><div><b>${stats.views}</b><span>浏览</span></div></div>
   </div></section>`;
@@ -1031,10 +1020,11 @@ function mePage() {
   const likedList = remote ? CARS.filter(c => liked.has(c.id)) : [];
   const name = profile?.nickname || nickname || '车友';
   app.innerHTML = profileHead({ avatar: profile?.avatar, name, editable: !!sb,
-      sub: wxLogged ? '已用微信登录 · 小程序里的车壳和评论都在这里，换设备再登录一次就能同步。' : remote ? (profile?.nickname ? '这台设备上的车库。换设备或清理浏览器数据后会变成新身份。' : '设置昵称和头像，评论和投稿都会带上。') : '连接服务器后可设置昵称和头像。',
+      sub: acct ? `已登录 ${esc(acct.email)}${wxLogged ? ' · 已绑定微信' : ''} · 换设备登录同一个账号，车壳、评论、点赞都会同步。` : wxLogged ? '已用微信登录 · 小程序里的车壳和评论都在这里，换设备再登录一次就能同步。' : remote ? (profile?.nickname ? '这台设备上的车库。换设备或清理浏览器数据后会变成新身份。' : '设置昵称和头像，评论和投稿都会带上。') : '连接服务器后可设置昵称和头像。',
       stats: statsOf(mine) }) + `
   <section class="wrap"><a class="publish-card reveal" href="#/submit"><div><b>发布车壳</b><span>记录作品与实测尺寸</span></div><i>＋</i></a></section>
   <section class="wrap me-section reveal"><div class="section-head"><div><h2>我的投稿</h2></div></div>
+    ${remote && !loggedIn() ? `<div class="signup-nudge reveal"><div><b>注册一个账号，换手机、换电脑都不丢</b><span>现在的投稿、点赞、评论都只存在这台设备的浏览器里。注册后会原样保存到账号下。</span></div><button class="btn primary small" id="nudgeSignup">免费注册</button></div>` : ''}
     ${mine.length ? `<div class="grid">${mine.map(card).join('')}</div>` : `<div class="empty small"><b>还没有上传过车壳。</b>${isAdmin ? '小程序时代传过的车壳，可以在对应上传者的主页点「认领到这台设备」。' : ''}</div>`}</section>
   <section class="wrap me-section reveal"><div class="section-head"><div><h2>收藏</h2><p>保存在这台设备的浏览器里。</p></div></div>
     ${savedList.length ? `<div class="shelf">${savedList.map(card).join('')}</div>` : `<div class="empty small"><b>还没有收藏。</b>点车壳卡片右上角的书签即可收藏。</div>`}</section>
@@ -1044,7 +1034,11 @@ function mePage() {
   if (!sb) return;
   $('#editName').onclick = () => editProfile();
   if ($('#wxLoginBtn')) $('#wxLoginBtn').onclick = () => wxLoginDialog();
-  if ($('#wxLogout')) $('#wxLogout').onclick = wxLogout;
+  if ($('#signupBtn')) $('#signupBtn').onclick = () => authDialog('signup');
+  if ($('#loginBtn')) $('#loginBtn').onclick = () => authDialog('login');
+  if ($('#nudgeSignup')) $('#nudgeSignup').onclick = () => authDialog('signup');
+  if ($('#bindEmail')) $('#bindEmail').onclick = () => authDialog('signup', { bind: true });
+  if ($('#logoutBtn')) $('#logoutBtn').onclick = () => { if (confirm('退出登录？这台设备会变回一个新的匿名身份，数据都还在账号里。')) logout(); };
   $('#avatarBtn').onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && saveAvatar(i.files[0]); i.click(); };
   if (remote) sb.rpc('cs_my_comments', { p_token: TOKEN }).then(({ data }) => {
     const box = $('#myComments'); if (!box) return;
@@ -1201,7 +1195,7 @@ function renderChassisChrome() {
   const acc = $('#chAccess');
   acc.innerHTML = (!chAccount.editor ? `<details class="ch-access"><summary>填写资料仅限受邀人员 · 我有邀请口令</summary>
       <form id="chRedeem" class="mini-grid" style="margin-top:12px"><label class="mini-f"><span>资料署名</span><input id="chName" maxlength="20" value="${esc(profile?.nickname || nickname)}" placeholder="例如：D0UZ1"></label><label class="mini-f"><span>单次邀请口令</span><input id="chCode" maxlength="40" placeholder="32 位口令"></label><button class="btn small primary" type="submit">验证邀请</button></form>
-      <p class="muted mini">口令首次使用后绑定到${wxLogged ? '你的微信账号' : '这台设备（建议先在「我的」用微信登录，换设备也能继续填写）'}。</p></details>` : `<p class="muted mini">你已获得填写权限${chAccount.name ? `，署名「${esc(chAccount.name)}」` : ''}。发布后直接公开。</p>`) +
+      <p class="muted mini">口令首次使用后绑定到${loggedIn() ? '你的账号' : '这台设备（建议先在「我的」注册或登录，换设备也能继续填写）'}。</p></details>` : `<p class="muted mini">你已获得填写权限${chAccount.name ? `，署名「${esc(chAccount.name)}」` : ''}。发布后直接公开。</p>`) +
     (chAccount.admin ? `<div class="admin-bar"><span>管理员：生成单次邀请口令（7 天有效），或管理填写权限。</span><span class="mini-actions"><button class="btn small secondary" id="chInvite">生成邀请</button><button class="btn small secondary" id="chMembers">填写权限</button></span></div><div id="chAdminOut"></div>` : '');
   const scopes = [['public', '公开资料']].concat(chAccount.editor ? [['mine', '我的资料']] : [], chAccount.admin ? [['hidden', '已下架']] : []);
   $('#chScopes').innerHTML = scopes.map(([k, l]) => `<button class="chip ${k === chScope ? 'on' : ''}" data-scope="${k}">${l}</button>`).join('');
@@ -1301,12 +1295,141 @@ function afterWxLogin(p) {
   history.replaceState(null, '', '#/me'); lastPage = '#/me'; currentPage = null;
   loadRemote().then(() => { if (route().name !== 'me') location.hash = '#/me'; });
 }
-function wxLogout() {
-  if (!confirm('退出微信登录？这台设备会变回一个新的匿名身份。')) return;
-  TOKEN = [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join('');
-  store.set('token', TOKEN); store.set('wx', false); wxLogged = false;
+/* ---------- 网页版账号：邮箱 + 密码（Supabase Auth，见 supabase/account.sql） ---------- */
+let authBusy = false;
+const SITE_URL = () => location.origin + location.pathname;
+const newToken = () => [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join('');
+function authErr(e) {
+  const m = String(e?.message || e || '');
+  if (/invalid login credentials/i.test(m)) return '邮箱或密码不对';
+  if (/already registered|already been registered|user already exists/i.test(m)) return '这个邮箱已经注册过了，请直接登录';
+  if (/email not confirmed/i.test(m)) return '邮箱还没验证：请先点验证邮件里的链接';
+  if (/password should be at least|weak password/i.test(m)) return '密码太短，至少 6 位';
+  if (/rate limit|too many|seconds/i.test(m)) return '操作太频繁，请过一会儿再试';
+  if (/signups not allowed|signup is disabled/i.test(m)) return '网站暂时关闭了注册';
+  if (/invalid.*email|unable to validate email/i.test(m)) return '邮箱格式不对';
+  if (/same.*password|different from the old/i.test(m)) return '新密码不能和旧密码一样';
+  if (/failed to fetch|network/i.test(m)) return '网络连不上，请稍后再试';
+  return m || '出错了，请重试';
+}
+function accountButtons() {
+  if (acct) return (wxLogged ? '' : `<button class="btn small wx-btn" id="wxLoginBtn">${WX_ICON} 绑定微信</button>`) + '<button class="btn small secondary" id="logoutBtn">退出登录</button>';
+  if (wxLogged) return '<button class="btn small primary" id="bindEmail">绑定邮箱</button><button class="btn small secondary" id="logoutBtn">退出登录</button>';
+  return `<button class="btn small primary" id="signupBtn">注册</button><button class="btn small secondary" id="loginBtn">登录</button><button class="btn small wx-btn" id="wxLoginBtn">${WX_ICON} 微信</button>`;
+}
+// After Supabase Auth has a session: swap this device onto the account's token.
+async function finishAccountLogin(nick) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) throw new Error('登录状态丢失，请重新登录');
+  const { data, error } = await sb.rpc('cs_account_login', { p_device_token: TOKEN, p_nickname: nick || store.get('pendingNick', '') || '' });
+  if (error) throw error;
+  store.set('pendingNick', '');
+  TOKEN = data.token; store.set('token', TOKEN);
+  acct = { email: session.user.email }; store.set('acct', acct);
+  wxLogged = !!data.wx; store.set('wx', wxLogged);
+  profile = { public_id: data.public_id, nickname: data.nickname, avatar: data.avatar }; store.set('profile', profile);
+  if (profile.nickname) { nickname = profile.nickname; store.set('nick', nickname); }
+  store.set('myComments', []); myComments = new Set();
+  return data;
+}
+function afterAccountLogin(d, { stay } = {}) {
+  toast(d.new ? (d.wx ? `注册成功，已和微信绑定 · 欢迎，${d.nickname}` : `注册成功，欢迎 ${d.nickname}`) : `欢迎回来，${d.nickname}`);
+  currentPage = null;
+  loadRemote().then(() => { if (!stay && route().name !== 'me') location.hash = '#/me'; else render(); });
+}
+function authDialog(mode = 'signup', opts = {}) {
+  if (!sb) return toast('服务器暂时连不上');
+  document.querySelector('.cal.auth')?.remove();
+  const el = document.createElement('div'); el.className = 'cal auth';
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.addEventListener('click', e => { if (e.target === el) close(); });
+  const draw = (m, msg = '') => {
+    mode = m;
+    const title = m === 'signup' ? (opts.bind ? '绑定邮箱' : '注册账号') : m === 'login' ? (opts.admin ? '管理员登录' : '登录') : '找回密码';
+    const tip = m === 'signup'
+      ? (wxLogged ? '绑定后，用邮箱或微信登录都是同一个账号。' : '这台设备上已有的投稿、点赞、评论会原样存进新账号；以后换手机、换电脑登录就能同步。')
+      : m === 'login' ? (opts.admin ? '管理员账号登录后可删除评论、隐藏车壳。' : '登录后，这台设备上没登录时的投稿和点赞会合并进账号。')
+      : '输入注册时的邮箱，我们会发一封重置密码的邮件。';
+    el.innerHTML = `<form class="login-card auth-card" novalidate>
+      ${m !== 'forgot' && !opts.bind ? `<div class="auth-tabs" role="tablist"><button type="button" role="tab" data-m="signup" class="${m === 'signup' ? 'on' : ''}">注册</button><button type="button" role="tab" data-m="login" class="${m === 'login' ? 'on' : ''}">登录</button></div>` : ''}
+      <h2>${title}</h2><p class="muted auth-tip">${tip}</p>
+      <input type="email" id="aEmail" placeholder="邮箱（QQ 邮箱、163 都可以）" autocomplete="${m === 'signup' ? 'email' : 'username'}" inputmode="email" required value="${esc(el.dataset.email || '')}">
+      ${m !== 'forgot' ? `<div class="pw-field"><input type="password" id="aPass" placeholder="${m === 'signup' ? '设置密码（至少 6 位）' : '密码'}" autocomplete="${m === 'signup' ? 'new-password' : 'current-password'}" minlength="6" required><button type="button" class="pw-eye" id="aEye" aria-label="显示密码">显示</button></div>` : ''}
+      ${m === 'signup' ? `<input id="aNick" maxlength="20" placeholder="昵称（评论和投稿时显示）" value="${esc(profile?.nickname || nickname || '')}">` : ''}
+      <p class="login-err" id="aErr">${msg}</p>
+      <button class="btn primary" type="submit" id="aGo">${m === 'signup' ? (opts.bind ? '绑定' : '注册') : m === 'login' ? '登录' : '发送重置邮件'}</button>
+      <div class="auth-links">${m === 'login' ? '<button type="button" class="link-btn" data-m="forgot">忘记密码？</button>' : m === 'forgot' ? '<button type="button" class="link-btn" data-m="login">返回登录</button>' : opts.bind ? '<button type="button" class="link-btn" data-m="login">已有邮箱账号？登录</button>' : '<span></span>'}<button type="button" class="link-btn" id="aCancel">取消</button></div>
+    </form>`;
+    $$('[data-m]', el).forEach(b => b.onclick = () => { el.dataset.email = $('#aEmail', el).value.trim(); draw(b.dataset.m); });
+    $('#aCancel', el).onclick = close;
+    const eye = $('#aEye', el); if (eye) eye.onclick = () => { const p = $('#aPass', el); const show = p.type === 'password'; p.type = show ? 'text' : 'password'; eye.textContent = show ? '隐藏' : '显示'; };
+    setTimeout(() => ($('#aEmail', el).value ? ($('#aPass', el) || $('#aEmail', el)) : $('#aEmail', el)).focus(), 50);
+    $('form', el).onsubmit = submit;
+  };
+  const fail = m => { $('#aErr', el).textContent = m; const b = $('#aGo', el); b.disabled = false; b.textContent = b.dataset.t; };
+  async function submit(e) {
+    e.preventDefault();
+    const email = $('#aEmail', el).value.trim().toLowerCase(), pass = $('#aPass', el)?.value || '';
+    const nick = $('#aNick', el)?.value.trim() || '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('邮箱格式不对');
+    if (mode !== 'forgot' && pass.length < 6) return fail('密码至少 6 位');
+    const btn = $('#aGo', el); btn.dataset.t = btn.textContent; btn.disabled = true; btn.textContent = '请稍候…';
+    authBusy = true;
+    try {
+      if (mode === 'forgot') {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: SITE_URL() });
+        if (error) throw error;
+        el.dataset.email = email;
+        return draw('login', `<span class="ok">重置邮件已发到 ${esc(email)}，点邮件里的链接后回到这里设置新密码。</span>`);
+      }
+      if (mode === 'signup') {
+        const { data, error } = await sb.auth.signUp({ email, password: pass, options: { emailRedirectTo: SITE_URL(), data: { nickname: nick } } });
+        if (error) throw error;
+        if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) throw new Error('already registered');
+        if (!data.session) { // 项目开着「Confirm email」
+          store.set('pendingNick', nick);
+          el.dataset.email = email;
+          return draw('login', `<span class="ok">验证邮件已发到 ${esc(email)}（可能在垃圾箱）。点邮件里的链接后就自动登录了，也可以验证后回来这里登录。</span>`);
+        }
+        const d = await finishAccountLogin(nick); close(); afterAccountLogin(d); return;
+      }
+      const { error } = await sb.auth.signInWithPassword({ email, password: pass });
+      if (error) throw error;
+      const d = await finishAccountLogin();
+      close();
+      if (opts.admin) { const { data: { session } } = await sb.auth.getSession(); await checkAdmin(session); toast(isAdmin ? '已进入管理模式' : '已登录（这个账号不是管理员）'); currentPage = null; loadRemote(); if (sheetOpen) loadComments(route().arg); }
+      else afterAccountLogin(d);
+    } catch (ex) { fail(authErr(ex)); }
+    finally { authBusy = false; }
+  }
+  draw(mode);
+}
+function newPasswordDialog() {
+  document.querySelector('.cal.auth')?.remove();
+  const el = document.createElement('div'); el.className = 'cal auth';
+  el.innerHTML = `<form class="login-card auth-card"><h2>设置新密码</h2><p class="muted auth-tip">验证成功，给账号设一个新密码。</p>
+    <input type="password" id="nPass" placeholder="新密码（至少 6 位）" autocomplete="new-password" minlength="6" required>
+    <p class="login-err" id="nErr"></p><button class="btn primary" type="submit" id="nGo">保存新密码</button></form>`;
+  document.body.appendChild(el);
+  setTimeout(() => $('#nPass', el).focus(), 50);
+  $('form', el).onsubmit = async e => {
+    e.preventDefault();
+    const pass = $('#nPass', el).value; if (pass.length < 6) { $('#nErr', el).textContent = '密码至少 6 位'; return; }
+    const btn = $('#nGo', el); btn.disabled = true;
+    const { error } = await sb.auth.updateUser({ password: pass });
+    if (error) { btn.disabled = false; $('#nErr', el).textContent = authErr(error); return; }
+    el.remove(); toast('新密码已保存');
+    if (!acct) finishAccountLogin().then(d => afterAccountLogin(d), ex => toast(authErr(ex)));
+  };
+}
+function logout() {
+  if (sb) sb.auth.signOut().catch(() => {});
+  TOKEN = newToken(); store.set('token', TOKEN);
+  wxLogged = false; store.set('wx', false); acct = null; store.set('acct', null);
   profile = null; store.set('profile', null); store.set('myComments', []); myComments = new Set(); myCars = new Set(); liked = new Set();
-  toast('已退出'); currentPage = null; loadRemote().then(render);
+  isAdmin = false; document.body.classList.remove('admin');
+  toast('已退出登录'); currentPage = null; footMeta(); loadRemote().then(render);
 }
 
 /* ---------- submit (投稿) ---------- */
@@ -1561,6 +1684,12 @@ function render() {
     sb ? go() : toast('服务器暂时连不上');
     return;
   }
+  if (r.name === 'login' || r.name === 'signup') {
+    history.replaceState(null, '', '#/me'); lastPage = '#/me';
+    renderPage('me'); currentPage = '#/me';
+    if (!acct && sb) authDialog(r.name);
+    return;
+  }
   if (r.name === 'car') {
     if (!currentPage) renderPage((lastPage.replace(/^#\/?/, '').split(/[?/]/)[0]) || 'home');
     openDetail(decodeURIComponent(r.arg || ''));
@@ -1590,4 +1719,5 @@ syncInstallUI();
 $('#navInstall').onclick = startInstall;
 countVisit();
 scheduleBanner();
+if (sb) sb.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') setTimeout(() => newPasswordDialog(), 0); });
 })();
