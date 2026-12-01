@@ -758,10 +758,11 @@ function openDetail(id) {
       <div class="d-section" id="commentsBox"><h3>车友评论 <span class="muted" id="cmCount" style="font-size:17px;font-weight:500"></span></h3>
         ${sb ? `<form class="composer" id="composer"><input id="cmNick" maxlength="20" placeholder="昵称" value="${esc(nickname)}" aria-label="昵称" required><div class="composer-row"><textarea id="cmText" maxlength="300" rows="1" placeholder="说点什么…" aria-label="评论内容" required></textarea><button class="btn primary small" type="submit">发送</button></div></form>` : ''}
         <div class="comments" id="cmList"></div></div>
-      ${related.length ? `<div class="d-section sim-section"><h3>相似车壳推荐</h3><p class="muted sim-sub">${c.wb ? '按轴距、轮距和车型匹配，尺寸越接近越靠前，换壳基本不用改底盘。' : '这款车壳缺少尺寸数据，按同车型和热度推荐。'}</p><div class="shelf related sim-shelf" style="padding-left:0;margin-left:0">${related.map(r => simCard(c, r)).join('')}</div></div>` : ''}
+      ${related.length ? `<div class="d-section sim-section"><div class="sim-head"><h3>相似车壳推荐</h3><div class="shelf-btns"><button class="round" data-shelf="simShelf" data-dir="-1" aria-label="向左">${I.left}</button><button class="round" data-shelf="simShelf" data-dir="1" aria-label="向右">${I.arrow}</button></div></div><p class="muted sim-sub">${c.wb ? '按轴距、轮距和车型匹配，尺寸越接近越靠前，换壳基本不用改底盘。' : '这款车壳缺少尺寸数据，按同车型和热度推荐。'}</p><div class="shelf related sim-shelf" id="simShelf" style="padding-left:0;margin-left:0">${related.map(r => simCard(c, r)).join('')}</div></div>` : ''}
     </div>`;
   sheet.classList.add('open'); sheet.setAttribute('aria-hidden', 'false'); document.body.classList.add('locked'); sheetOpen = true;
   $('.sheet-body').scrollTop = 0;
+  if ($('#simShelf')) bindShelf($('#simShelf'));
   const gal = $('#gallery'), dots = $$('.d-dots i');
   gal.addEventListener('scroll', () => { const i = Math.round(gal.scrollLeft / gal.clientWidth); dots.forEach((d, j) => d.classList.toggle('on', i === j)); }, { passive: true });
   gal.addEventListener('click', e => { const f = e.target.closest('[data-lb]'); if (f) openLightbox(imgs, +f.dataset.lb); });
@@ -908,12 +909,30 @@ function countUp() {
     o.observe(el);
   });
 }
-function bindShelves() {
-  $$('.shelf').forEach(s => {
-    const btns = $$(`[data-shelf="${s.id}"]`);
-    const upd = () => { if (!btns.length) return; btns[0].disabled = s.scrollLeft < 8; btns[1].disabled = s.scrollLeft + s.clientWidth >= s.scrollWidth - 8; };
-    s.addEventListener('scroll', upd, { passive: true }); upd();
+function bindShelves() { $$('.shelf').forEach(bindShelf); }
+function bindShelf(s) {
+  if (s.dataset.bound) return; s.dataset.bound = '1';
+  const btns = s.id ? $$(`[data-shelf="${s.id}"]`) : [];
+  const upd = () => { if (!btns.length) return; btns[0].disabled = s.scrollLeft < 8; btns[1].disabled = s.scrollLeft + s.clientWidth >= s.scrollWidth - 8; };
+  s.addEventListener('scroll', upd, { passive: true }); upd(); requestAnimationFrame(upd);
+  // desktop: drag with the mouse to scroll sideways (touch/trackpad already scroll natively)
+  let x0 = null, left0 = 0, moved = false;
+  s.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button')) return;
+    x0 = e.clientX; left0 = s.scrollLeft; moved = false;
   });
+  addEventListener('pointermove', e => {
+    if (x0 == null || !s.isConnected) return;
+    const dx = e.clientX - x0;
+    if (!moved && Math.abs(dx) > 5) { moved = true; s.classList.add('dragging'); }
+    if (moved) { s.scrollLeft = left0 - dx; e.preventDefault(); }
+  });
+  addEventListener('pointerup', () => {
+    if (x0 == null) return; x0 = null;
+    if (moved) { s.classList.remove('dragging'); s._noClickUntil = Date.now() + 250; }
+  });
+  s.addEventListener('click', ev => { if (Date.now() < (s._noClickUntil || 0)) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+  s.addEventListener('dragstart', e => e.preventDefault());
 }
 function parallax() {
   const f = $('#featured'); if (!f || reduceMotion) return;

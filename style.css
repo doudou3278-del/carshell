@@ -778,7 +778,7 @@ svg.ig-ico{stroke:currentColor;stroke-width:2;fill:none}
 @media (max-width:600px){.signup-nudge{flex-direction:column;align-items:stretch}}
 
 /* ---------- 相似车壳推荐 ---------- */
-.sim-sub{font-size:14px;margin:-6px 0 14px}
+.sim-sub{font-size:14px;margin:-4px 0 14px}
 .sim-shelf>.sim-item{flex:0 0 auto;width:300px;scroll-snap-align:start;display:flex;flex-direction:column;gap:8px}
 .sim-shelf .sim-item .card{width:100%}
 .sim-diff{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);padding:0 4px;font-variant-numeric:tabular-nums}
@@ -795,3 +795,9 @@ svg.ig-ico{stroke:currentColor;stroke-width:2;fill:none}
 .nav-links a{white-space:nowrap}
 html[lang=en] .nav-links{gap:18px}
 @media (max-width:1000px){html[lang=en] .nav-links{gap:13px;font-size:12px}html[lang=en] .nav-inner{gap:20px}}
+.sim-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.sim-head h3{margin-bottom:0}
+@media (hover:none){.sim-head .shelf-btns{display:none}}
+.shelf.dragging{scroll-snap-type:none;cursor:grabbing;user-select:none}
+.shelf.dragging *{pointer-events:none}
+@media (hover:hover) and (pointer:fine){.shelf{cursor:grab}}
