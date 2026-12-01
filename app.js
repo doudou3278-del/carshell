@@ -105,6 +105,10 @@ function shelf(id, title, sub, inner, link) {
 
 /* ---------- pages ---------- */
 function splitChars(text, cls, delay) {
+  if (window.DOU_I18N?.lang === 'en') { // animate word by word in English
+    const words = DOU_I18N.t(text).trim().split(/\s+/);
+    return `<span class="h2-line ${cls}">${words.map((w, i) => `<span class="ch" style="--d:${(delay + i) * 90}ms">${esc(w)}</span>`).join(' ')}</span>`;
+  }
   return `<span class="h2-line ${cls}">${[...text].map((ch, i) => `<span class="ch" style="--d:${(delay + i) * 55}ms">${esc(ch)}</span>`).join('')}</span>`;
 }
 function heroWall() {
@@ -186,11 +190,10 @@ function home() {
   ${shelf('s-models', '按车型找。', '从 Silvia 到 Supra，按车系浏览。', modelTiles)}
   ${shelf('s-pop', '最多浏览。', '大家都在看的热门车壳。', popular.map(card).join(''), '#/library?sort=views')}
   ${wide.length ? shelf('s-wide', '宽体专区。', '宽体套件、扫描图和来源链接。', wide.map(card).join(''), '#/library?wide=1') : ''}
-  <section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>调车，不止看尺寸。</h2><p>从车壳到车架，再到每一次试车记录。</p></div></div>
+  <section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>调车，不止看尺寸。</h2><p>从车壳尺寸到每一次试车记录。</p></div></div>
     <div class="tool-tiles">
       <a class="tool-tile" href="#/setup"><b>电子调车板</b><span>1:1 实尺、前束外倾、AKM 转向对照</span><i>${I.ruler}</i></a>
       <a class="tool-tile" href="#/tools"><b>调车工具与记录</b><span>前束换算、四角配重、A/B 调校记录</span><i>${I.sliders}</i></a>
-      <a class="tool-tile" href="#/chassis"><b>车架资料库</b><span>厂家规格、实测与调校方案，受邀提供</span><i>${I.compare}</i></a>
     </div></div></section>
   <section class="wrap"><div class="cta-band reveal">
     <div><p class="eyebrow">电子调车板</p><h2>把屏幕，<br>变成 1:1 实尺。</h2><p>用尺子校准一次，任何车壳的轴距和轮距都能按真实毫米画在屏幕上，直接对照前束和外倾。</p><a class="btn primary" href="#/setup">开始调车</a></div>
@@ -358,7 +361,7 @@ function setup() {
   if (q.car && BY_ID.has(q.car)) loadCarToBoard(BY_ID.get(q.car), false);
   const ctl = ([k, l, min, max, step, u]) => `<div class="ctl"><div class="ctl-head"><span>${l}</span><output id="o-${k}">${board[k]}<small>${u}</small></output></div><div class="stepper"><button data-step="${k}" data-d="-${step}" aria-label="减少${l}">−</button><input type="range" id="r-${k}" min="${min}" max="${max}" step="${step}" value="${board[k]}" aria-label="${l}"><button data-step="${k}" data-d="${step}" aria-label="增加${l}">+</button></div></div>`;
   app.innerHTML = `
-  <section class="wrap lib-head page-enter lib-head-row"><div><h1>电子调车板</h1><p>按真实毫米绘制。先用尺子校准一次，再对照前束、外倾和轮距。</p></div><span class="mini-actions"><a class="btn secondary" href="#/chassis">车架资料</a><a class="btn secondary" href="#/tools">调车工具与记录 ${I.arrow}</a></span></section>
+  <section class="wrap lib-head page-enter lib-head-row"><div><h1>电子调车板</h1><p>按真实毫米绘制。先用尺子校准一次，再对照前束、外倾和轮距。</p></div><span class="mini-actions"><a class="btn secondary" href="#/tools">调车工具与记录 ${I.arrow}</a></span></section>
   <section class="wrap setup">
     <div class="controls">
       <div class="ctl scale-card"><div class="ctl-head"><span>比例与轮胎</span><small class="muted">按你的轮胎改</small></div>
@@ -689,11 +692,42 @@ function topView(c) {
     <text x="0" y="${front - 10}" text-anchor="middle" fill="#00ff66">车头 ↑</text>
   </svg>`;
 }
+/* ---------- similar shells ---------- */
+function similarCars(c, n = 10) {
+  const scored = [];
+  for (const x of CARS) {
+    if (x.id === c.id) continue;
+    let score;
+    if (c.wb && x.wb) {
+      score = Math.abs(x.wb - c.wb) * 1.5;
+      score += (c.ft && x.ft) ? Math.abs(x.ft - c.ft) * 0.6 : 3;
+      score += (c.rt && x.rt) ? Math.abs(x.rt - c.rt) * 0.6 : 3;
+      if (Math.abs(x.wb - c.wb) > 8) continue;           // too far to share a chassis setup
+    } else if (c.model !== '其他' && x.model === c.model) score = 20;
+    else continue;
+    if (c.model !== '其他' && x.model === c.model) score -= 4;
+    if (x.brand === c.brand) score -= 0.5;
+    if (!!x.wide !== !!c.wide) score += 3;
+    score -= Math.min(2, Math.log10(1 + (x.views || 0) + 3 * likeCount(x)) * 0.5); // light tie-break by popularity
+    scored.push([score, x]);
+  }
+  scored.sort((a, b) => a[0] - b[0]);
+  let out = scored.slice(0, n).map(s => s[1]);
+  if (!out.length) out = [...CARS].filter(x => x.id !== c.id).sort((a, b) => b.views - a.views).slice(0, Math.min(n, 6));
+  return out;
+}
+function simCard(c, x) {
+  const f = (a, b) => { if (a == null || b == null) return null; const d = Math.round((b - a) * 10) / 10; return d === 0 ? '±0' : (d > 0 ? '+' : '−') + Math.abs(d); };
+  const parts = [['轴距', f(c.wb, x.wb)], ['前', f(c.ft, x.ft)], ['后', f(c.rt, x.rt)]].filter(p => p[1] != null);
+  const close = c.wb && x.wb && Math.abs(x.wb - c.wb) <= 1 && (!c.ft || !x.ft || Math.abs(x.ft - c.ft) <= 2);
+  const same = c.model !== '其他' && x.model === c.model;
+  return `<div class="sim-item">${card(x)}<div class="sim-diff">${close ? '<span class="pill sim-tag">几乎同尺寸</span>' : same ? '<span class="pill sim-tag soft">同车型</span>' : ''}${parts.length ? `<span>${parts.map(p => `${p[0]} <b>${p[1]}</b>`).join(' · ')} <small>mm</small></span>` : ''}</div></div>`;
+}
 function openDetail(id) {
   const c = BY_ID.get(id); if (!c) { toast('这款车壳不存在'); return closeDetail(); }
   const imgs = [c.cover, c.finished, c.scan, ...c.parts].filter(Boolean);
   const labels = [['封面', c.cover], ['成品照片', c.finished], ['宽体扫描图', c.scan]].filter(x => x[1]).map(x => x[0]).concat(c.parts.map((_, i) => `板件 ${i + 1}`));
-  const related = CARS.filter(x => x.id !== id && (x.model === c.model && c.model !== '其他' || (x.wb && c.wb && Math.abs(x.wb - c.wb) <= 2))).slice(0, 10);
+  const related = similarCars(c, 10);
   $('#sheetBody').innerHTML = `
     <div class="d-hero"><div class="d-gallery" id="gallery">${imgs.map((s, i) => `<figure data-lb="${i}"><img src="${esc(s)}" alt="${esc(c.name)} ${labels[i]}" ${i ? 'loading="lazy"' : ''}><figcaption><span class="pill glass">${labels[i]}</span></figcaption></figure>`).join('')}</div>
       ${imgs.length > 1 ? `<div class="d-dots">${imgs.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</div>
@@ -724,7 +758,7 @@ function openDetail(id) {
       <div class="d-section" id="commentsBox"><h3>车友评论 <span class="muted" id="cmCount" style="font-size:17px;font-weight:500"></span></h3>
         ${sb ? `<form class="composer" id="composer"><input id="cmNick" maxlength="20" placeholder="昵称" value="${esc(nickname)}" aria-label="昵称" required><div class="composer-row"><textarea id="cmText" maxlength="300" rows="1" placeholder="说点什么…" aria-label="评论内容" required></textarea><button class="btn primary small" type="submit">发送</button></div></form>` : ''}
         <div class="comments" id="cmList"></div></div>
-      ${related.length ? `<div class="d-section"><h3>尺寸相近 / 同车型</h3><div class="shelf related" style="padding-left:0;margin-left:0">${related.map(card).join('')}</div></div>` : ''}
+      ${related.length ? `<div class="d-section sim-section"><h3>相似车壳推荐</h3><p class="muted sim-sub">${c.wb ? '按轴距、轮距和车型匹配，尺寸越接近越靠前，换壳基本不用改底盘。' : '这款车壳缺少尺寸数据，按同车型和热度推荐。'}</p><div class="shelf related sim-shelf" style="padding-left:0;margin-left:0">${related.map(r => simCard(c, r)).join('')}</div></div>` : ''}
     </div>`;
   sheet.classList.add('open'); sheet.setAttribute('aria-hidden', 'false'); document.body.classList.add('locked'); sheetOpen = true;
   $('.sheet-body').scrollTop = 0;
@@ -912,6 +946,7 @@ async function loadRemote() {
       sb.rpc('cs_get_profile', { p_token: TOKEN }).then(r => { if (r.data) { profile = r.data; if (profile.nickname) nickname = profile.nickname; store.set('profile', profile); } })
     ]);
     if (error || !rows || !rows.length) throw error || new Error('empty');
+    window.DOU_I18N?.protect(rows.flatMap(r => [r.name, r.by_name, r.note]).concat(profile?.nickname || ''));
     CARS.length = 0; BY_ID.clear();
     rows.map(fromRow).forEach(c => { CARS.push(c); BY_ID.set(c.id, c); });
     liked = new Set(mine.data || []);
@@ -943,6 +978,7 @@ async function loadComments(id) {
   if (!remote) return;
   const { data, error } = await sb.from('cs_comments').select('id,car_id,content,nickname,avatar,is_admin,created_at').eq('car_id', id).order('created_at').limit(500);
   if (error || !sheetOpen) return;
+  window.DOU_I18N?.protect(data.flatMap(r => [r.content, r.nickname]));
   renderComments(id, data.map(r => ({ uid: r.id, car: r.car_id, text: r.content, by: r.nickname, avatar: r.avatar, admin: r.is_admin, time: Date.parse(r.created_at) })));
 }
 function bindComposer(id) {
@@ -1015,6 +1051,7 @@ function profileHead({ avatar, name, sub, stats, editable }) {
   </div></section>`;
 }
 function mePage() {
+  window.DOU_I18N?.protect([profile?.nickname, nickname]);
   const mine = CARS.filter(c => myCars.has(c.id));
   const savedList = CARS.filter(c => saved.has(c.id));
   const likedList = remote ? CARS.filter(c => liked.has(c.id)) : [];
@@ -1043,6 +1080,7 @@ function mePage() {
   if (remote) sb.rpc('cs_my_comments', { p_token: TOKEN }).then(({ data }) => {
     const box = $('#myComments'); if (!box) return;
     const list = (data || []).filter(x => BY_ID.has(x.car_id));
+    window.DOU_I18N?.protect(list.map(x => x.content));
     box.innerHTML = list.length ? list.map(x => { const c = BY_ID.get(x.car_id); return `<a class="my-comment" href="#/car/${esc(c.id)}">${img(c.thumb, '')}<div><p>${esc(x.content)}</p><span>${esc(c.name)} · ${ago(Date.parse(x.created_at))}</span></div></a>`; }).join('') : `<div class="empty small"><b>还没有发过评论。</b></div>`;
   });
 }
@@ -1173,83 +1211,6 @@ function bindTools() {
   $$('#toolBody [data-log-cmp]').forEach(b => b.onclick = () => { const id = b.dataset.logCmp; if (cmpIds.includes(id)) cmpIds = cmpIds.filter(x => x !== id); else if (cmpIds.length < 2) cmpIds.push(id); else return toast('已选两条，再点已选的可取消'); renderTools(); });
   $$('#toolBody [data-log-load]').forEach(b => b.onclick = () => { const l = store.get('toolLogs', []).find(x => x.id === b.dataset.logLoad); const v = l && SetupBoard.validate(l.board); if (!v) return toast('这条记录的尺寸无效'); board = v; saveBoard(); location.hash = '#/setup'; toast('已载入记录里的调车板设置'); });
   $$('#toolBody [data-log-copy]').forEach(b => b.onclick = () => { const l = store.get('toolLogs', []).find(x => x.id === b.dataset.logCopy); if (!l) return; copy(['Dou 调车记录 · ' + l.date].concat(LOG_FIELDS.map(([k, n]) => n + '：' + (l.fields[k] || '—')), CMP_FIELDS.map(([k, n, u]) => n + '：' + (l.board?.[k] ?? '未记录') + u), [l.akm ? `满舵内轮角：${l.akm.maxIn}° · 阿克曼：${pctLabel(l.akm.pct)}` : '阿克曼：未记录']).join('\n')); });
-}
-
-/* ---------- 车架资料库 ---------- */
-const CH_TYPES = [['manufacturer', '厂家规格'], ['measured', '确认实测'], ['setup', '调校方案']];
-const CH_NUMS = [['wheelbase', 'wheelbase', '轴距 mm', 1], ['frontTrack', 'front_track', '前轮中心距 mm'], ['rearTrack', 'rear_track', '后轮中心距 mm'], ['frontCamber', 'front_camber', '前 Camber °'], ['rearCamber', 'rear_camber', '后 Camber °'], ['caster', 'caster', 'Caster °'], ['frontToe', 'front_toe', '前单侧 Toe °'], ['rearToe', 'rear_toe', '后单侧 Toe °']];
-let chScope = 'public', chAccount = { admin: false, editor: false }, chMine = new Set();
-async function chassisPage() {
-  app.innerHTML = `<section class="wrap lib-head page-enter lib-head-row"><div><p class="eyebrow">CHASSIS</p><h1>车架资料库</h1><p>受邀提供 · 车架规格与调校方案</p></div><div id="chHeadBtn"></div></section>
-  <section class="wrap ch-wrap"><p class="muted ch-intro">分开标注厂家规格、确认实测和玩家调校。查看时请核对车架版本及测量条件；玩家实测和方案不代表厂家认证。</p>
-    <div id="chAccess"></div><div id="chForm"></div><div class="chips" id="chScopes"></div><div id="chList"><p class="muted">正在打开资料库…</p></div></section>`;
-  if (!sb) { $('#chList').innerHTML = '<div class="empty small"><b>资料库暂时连不上。</b>请稍后再试。</div>'; return; }
-  const [acc, mine] = await Promise.all([sb.rpc('cs_chassis_account', { p_token: TOKEN }), sb.rpc('cs_chassis_mine', { p_token: TOKEN })]);
-  if (acc.error) { $('#chList').innerHTML = '<div class="empty small"><b>资料库还没开通。</b>管理员运行 supabase/chassis.sql 后即可使用。</div>'; return; }
-  chAccount = acc.data || {}; chMine = new Set(mine.data || []);
-  if (chScope === 'hidden' && !chAccount.admin || chScope === 'mine' && !chAccount.editor) chScope = 'public';
-  renderChassisChrome(); loadChassis();
-}
-function renderChassisChrome() {
-  $('#chHeadBtn').innerHTML = chAccount.editor ? '<button class="btn primary" id="chOpen">＋ 填写资料</button>' : '';
-  const acc = $('#chAccess');
-  acc.innerHTML = (!chAccount.editor ? `<details class="ch-access"><summary>填写资料仅限受邀人员 · 我有邀请口令</summary>
-      <form id="chRedeem" class="mini-grid" style="margin-top:12px"><label class="mini-f"><span>资料署名</span><input id="chName" maxlength="20" value="${esc(profile?.nickname || nickname)}" placeholder="例如：D0UZ1"></label><label class="mini-f"><span>单次邀请口令</span><input id="chCode" maxlength="40" placeholder="32 位口令"></label><button class="btn small primary" type="submit">验证邀请</button></form>
-      <p class="muted mini">口令首次使用后绑定到${loggedIn() ? '你的账号' : '这台设备（建议先在「我的」注册或登录，换设备也能继续填写）'}。</p></details>` : `<p class="muted mini">你已获得填写权限${chAccount.name ? `，署名「${esc(chAccount.name)}」` : ''}。发布后直接公开。</p>`) +
-    (chAccount.admin ? `<div class="admin-bar"><span>管理员：生成单次邀请口令（7 天有效），或管理填写权限。</span><span class="mini-actions"><button class="btn small secondary" id="chInvite">生成邀请</button><button class="btn small secondary" id="chMembers">填写权限</button></span></div><div id="chAdminOut"></div>` : '');
-  const scopes = [['public', '公开资料']].concat(chAccount.editor ? [['mine', '我的资料']] : [], chAccount.admin ? [['hidden', '已下架']] : []);
-  $('#chScopes').innerHTML = scopes.map(([k, l]) => `<button class="chip ${k === chScope ? 'on' : ''}" data-scope="${k}">${l}</button>`).join('');
-  $('#chScopes').onclick = e => { const b = e.target.closest('[data-scope]'); if (b) { chScope = b.dataset.scope; renderChassisChrome(); loadChassis(); } };
-  if ($('#chOpen')) $('#chOpen').onclick = () => chassisForm();
-  if ($('#chRedeem')) $('#chRedeem').onsubmit = async e => { e.preventDefault(); const { error } = await sb.rpc('cs_chassis_redeem', { p_token: TOKEN, p_code: $('#chCode').value.trim().toLowerCase(), p_name: $('#chName').value.trim() }); if (error) return toast(error.message); toast('邀请已验证，可以填写资料了'); chassisPage(); };
-  if ($('#chInvite')) $('#chInvite').onclick = async () => { const { data, error } = await sb.rpc('cs_chassis_invite'); if (error) return toast(error.message); $('#chAdminOut').innerHTML = `<div class="linkrow"><span class="mono">${esc(data)}</span><button class="btn small secondary" data-copy="${esc(data)}">复制</button></div><p class="muted mini">口令 7 天有效，首次使用后绑定对方的设备或微信账号。请只交给你信任的人。</p>`; };
-  if ($('#chMembers')) $('#chMembers').onclick = async () => { const { data, error } = await sb.rpc('cs_chassis_members_list'); if (error) return toast(error.message);
-    $('#chAdminOut').innerHTML = data.length ? `<table class="m-table">${data.map(m => `<tr><td>${esc(m.display_name)}</td><td>${m.active ? '可填写' : '已停用'}</td><td>${fmtDate(Date.parse(m.joined_at))}</td><td>${m.active ? `<button class="btn small danger" data-revoke="${esc(m.public_id)}">收回权限</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted mini">暂时没有受邀成员。</p>';
-    $$('[data-revoke]').forEach(b => b.onclick = async () => { if (!confirm('收回后，该成员不能再提交资料，已公开的资料保留。')) return; const r = await sb.rpc('cs_chassis_revoke', { p_public_id: b.dataset.revoke }); if (r.error) return toast(r.error.message); $('#chMembers').click(); }); };
-}
-async function loadChassis() {
-  const box = $('#chList'); box.innerHTML = '<p class="muted">加载中…</p>';
-  let q = sb.from('cs_chassis').select('id,name,brand,version,source_type,source_note,source_url,wheelbase,front_track,rear_track,front_camber,rear_camber,caster,front_toe,rear_toe,contributor,status,updated_at').order('updated_at', { ascending: false }).limit(200);
-  q = chScope === 'hidden' ? q.eq('status', 'hidden') : q.eq('status', 'published');
-  const { data, error } = await q;
-  if (error) { box.innerHTML = '<div class="empty small"><b>暂时无法加载资料库。</b></div>'; return; }
-  const list = chScope === 'mine' ? data.filter(r => chMine.has(r.id)) : data;
-  box.innerHTML = list.length ? `<div class="ch-grid">${list.map(r => `<article class="ch-card reveal in">
-    <header><span class="pill ${r.source_type === 'manufacturer' ? '' : 'glass'}">${(CH_TYPES.find(t => t[0] === r.source_type) || [, '资料'])[1]}</span>${r.status === 'hidden' ? '<span class="pill glass">已下架</span>' : ''}</header>
-    <h3>${esc(r.brand)} · ${esc(r.name)}</h3><p class="muted">版本：${esc(r.version)}</p>
-    <div class="ch-specs">${CH_NUMS.map(([, col, label]) => `<div><span>${label.replace(' mm', '').replace(' °', '')}</span><b>${r[col] == null ? '—' : +r[col]}${r[col] == null ? '' : label.endsWith('mm') ? '<small>mm</small>' : '°'}</b></div>`).join('')}</div>
-    <p class="ch-note">${esc(r.source_note)}</p>
-    <footer><span>提供者：${esc(r.contributor)} · ${fmtDate(Date.parse(r.updated_at))}</span><span class="mini-actions">
-      ${r.source_url ? `<a class="btn small secondary" href="${esc(r.source_url)}" target="_blank" rel="noopener">资料来源 ↗</a>` : ''}
-      ${r.wheelbase && r.front_track && r.rear_track ? `<button class="btn small secondary" data-ch-board="${esc(r.id)}">带入调车板</button>` : ''}
-      ${chAccount.admin ? `<button class="btn small ${r.status === 'hidden' ? 'secondary' : 'danger'}" data-ch-hide="${esc(r.id)}" data-h="${r.status !== 'hidden'}">${r.status === 'hidden' ? '恢复' : '下架'}</button>` : ''}</span></footer></article>`).join('')}</div>`
-    : `<div class="empty small"><b>${chScope === 'hidden' ? '暂无下架资料。' : chScope === 'mine' ? '还没有发布资料。' : '资料整理中。'}</b>${chScope === 'public' ? '受邀人员发布后会在这里展示。' : ''}</div>`;
-  $$('[data-ch-hide]').forEach(b => b.onclick = async () => { if (!confirm(b.dataset.h === 'true' ? '下架后不再对外展示，原始资料保留。' : '恢复公开这份资料？')) return; const r = await sb.rpc('cs_chassis_hide', { p_id: b.dataset.chHide, p_hidden: b.dataset.h === 'true' }); if (r.error) return toast(r.error.message); loadChassis(); });
-  $$('[data-ch-board]').forEach(b => b.onclick = () => { const r = list.find(x => x.id === b.dataset.chBoard); const v = SetupBoard.validate({ ...board, wheelbase: +r.wheelbase, frontTrack: +r.front_track, rearTrack: +r.rear_track, frontToe: r.front_toe == null ? board.frontToe : Math.max(-5, Math.min(5, +r.front_toe)), rearToe: r.rear_toe == null ? board.rearToe : Math.max(-5, Math.min(5, +r.rear_toe)), frontCamber: r.front_camber == null ? board.frontCamber : +r.front_camber, rearCamber: r.rear_camber == null ? board.rearCamber : +r.rear_camber }); if (!v) return toast('这份资料的数值超出调车板范围'); board = v; boardCar = null; saveBoard(); location.hash = '#/setup'; toast('已带入车架资料，请核对测量条件'); });
-}
-function chassisForm() {
-  const box = $('#chForm');
-  box.innerHTML = `<form class="form-card ch-form" id="chSubmit"><div class="lib-head-row"><h3>填写车架资料</h3><button type="button" class="btn small secondary" id="chClose">收起</button></div>
-    <div class="f-grid"><label class="f"><span>车架名称 <i>*</i></span><input name="name" maxlength="60" placeholder="具体车架型号"></label><label class="f"><span>厂商 <i>*</i></span><input name="brand" maxlength="30"></label>
-    <label class="f"><span>版本 / 改装状态 <i>*</i></span><input name="version" maxlength="60" placeholder="版本号、原装或改装件"></label><label class="f"><span>资料类型</span><select name="sourceType">${CH_TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label></div>
-    <div class="f-grid">${CH_NUMS.map(([k, , l, req]) => `<label class="f"><span>${l}${req ? ' <i>*</i>' : ''}</span><input name="${k}" inputmode="decimal" maxlength="8" placeholder="${req ? '' : '未测可留空'}"></label>`).join('')}</div>
-    <p class="muted mini">轮距为轮胎中心距；Toe 为单侧角，内八为正；Camber 轮顶内收为负；Caster 转向轴上端向车尾倾为正。</p>
-    <label class="f"><span>测量方法 / 资料出处 / 适用条件 <i>*</i></span><textarea name="sourceNote" maxlength="300" rows="3" placeholder="厂家资料页；或测量工具、姿态、轮胎、路面等条件。调校方案请写明配置及使用场景。"></textarea></label>
-    <label class="f"><span>厂家或参考链接（选填）</span><input name="sourceUrl" maxlength="400" placeholder="https://"></label>
-    <button class="btn primary submit-btn" type="submit">发布资料</button></form>`;
-  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  $('#chClose').onclick = () => { box.innerHTML = ''; };
-  $('#chSubmit').onsubmit = async e => {
-    e.preventDefault();
-    const f = Object.fromEntries(new FormData(e.target).entries());
-    if (!f.name.trim() || !f.brand.trim() || !f.version.trim() || !f.sourceNote.trim() || !f.wheelbase.trim()) return toast('请补全名称、厂商、版本、轴距和来源');
-    if (f.sourceUrl.trim() && !/^https:\/\/\S+$/i.test(f.sourceUrl.trim())) return toast('来源链接需以 https:// 开头');
-    const btn = $('button[type=submit]', e.target); btn.disabled = true;
-    const { data, error } = await sb.rpc('cs_chassis_submit', { p_token: TOKEN, p: f });
-    btn.disabled = false;
-    if (error) return toast(error.message);
-    chMine.add(data); box.innerHTML = ''; chScope = 'mine'; toast('资料已公开'); renderChassisChrome(); loadChassis();
-  };
 }
 
 /* ---------- WeChat login (via the mini program's one-time wx.login code) ---------- */
@@ -1671,7 +1632,7 @@ function installGuide(mode) {
   wrap.querySelector('.ig-ok').onclick = close;
   const cp = wrap.querySelector('.ig-copy'); if (cp) cp.onclick = () => { const u = location.origin + location.pathname; (navigator.clipboard?.writeText(u) || Promise.reject()).then(() => toast('网址已复制'), () => toast(u)); }; wrap.querySelector('.ig-backdrop').onclick = close;
 }
-const PAGES = { home, library, rank, setup, saved: savedPage, compare: comparePage, submit: submitPage, me: mePage, u: userPage, tools: toolsPage, chassis: chassisPage };
+const PAGES = { home, library, rank, setup, saved: savedPage, compare: comparePage, submit: submitPage, me: mePage, u: userPage, tools: toolsPage };
 function render() {
   const r = route();
   if (r.name === 'wx') {

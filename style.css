@@ -565,34 +565,14 @@ a.d-by:hover b{color:var(--accent)}
 .lib-head p.eyebrow{color:var(--accent);font-size:14px;margin:0 0 6px}
 .res-grid>div{white-space:nowrap}
 @media (max-width:520px){.res-grid{font-size:19px}}
-/* ---------- tool tiles + chassis ---------- */
-.tool-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+/* ---------- tool tiles ---------- */
+.tool-tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
 @media (max-width:760px){.tool-tiles{grid-template-columns:1fr}}
 .tool-tile{position:relative;display:flex;flex-direction:column;gap:8px;padding:26px;min-height:170px;border-radius:var(--r);background:var(--card);overflow:hidden;transition:transform .5s var(--ease),background .3s}
 .tool-tile:hover{transform:translateY(-4px);background:var(--card2)}
 .tool-tile b{font-size:24px;letter-spacing:-.03em}
 .tool-tile span{color:var(--muted);font-size:14px;max-width:80%}
 .tool-tile i{position:absolute;right:22px;bottom:18px;font-size:44px;color:var(--accent);opacity:.8;font-style:normal}
-.ch-wrap{margin-top:10px;display:flex;flex-direction:column;gap:14px}
-.ch-intro{font-size:15px;max-width:760px}
-.ch-access{background:var(--card);border-radius:16px;padding:14px 18px}
-.ch-access summary{cursor:pointer;color:var(--accent);font-size:14px}
-.ch-access form{grid-template-columns:1fr 1fr auto;align-items:end}
-@media (max-width:640px){.ch-access form{grid-template-columns:1fr}}
-.ch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:18px;margin-top:6px}
-@media (max-width:420px){.ch-grid{grid-template-columns:1fr}}
-.ch-card{background:var(--card);border-radius:var(--r);padding:22px;display:flex;flex-direction:column;gap:10px}
-.ch-card header{display:flex;gap:6px}
-.ch-card h3{font-size:22px;letter-spacing:-.03em;line-height:1.2}
-.ch-specs{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;border-radius:14px;overflow:hidden;background:var(--line);margin:6px 0}
-.ch-specs div{background:var(--card2);padding:10px 8px}
-.ch-specs span{display:block;font-size:10px;color:var(--dim)}
-.ch-specs b{font-size:17px;font-variant-numeric:tabular-nums}
-.ch-specs b small{font-size:10px;color:var(--muted);margin-left:2px;font-weight:400}
-.ch-note{font-size:14px;color:var(--text);white-space:pre-wrap;word-break:break-word}
-.ch-card footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:auto}
-.ch-form{margin-bottom:6px}
-.ch-form .lib-head-row{align-items:center}
 .rank-row .v svg.eye{color:var(--accent);fill:none;stroke:var(--accent)}
 .measure-guide{background:var(--card2);border-radius:14px;padding:12px 16px}
 .measure-guide summary{cursor:pointer;color:var(--accent);font-size:14px;font-weight:500}
@@ -767,7 +747,7 @@ svg.ig-ico{stroke:currentColor;stroke-width:2;fill:none}
 .nav-install[hidden]{display:none}
 .nav-install svg{width:15px;height:15px;stroke:currentColor;stroke-width:2.2;fill:none}
 .nav-install:hover{color:#000;background:var(--accent)}
-@media (max-width:760px){.nav-install{margin-left:auto}.nav-install:not([hidden])+.nav-search{margin-left:0}}
+@media (max-width:760px){.nav-lang{margin-left:auto}.nav-install{margin-left:0}.nav-search{margin-left:0}}
 .ig-copy{width:100%;margin-bottom:10px}
 /* visitor counter */
 .visit-strip{max-width:900px;margin:18px auto 0;text-align:center;font-size:13.5px;color:var(--muted);opacity:0;transform:translateY(6px);transition:opacity .6s,transform .6s var(--spring)}
@@ -796,3 +776,19 @@ svg.ig-ico{stroke:currentColor;stroke-width:2;fill:none}
 .signup-nudge span{display:block;color:var(--muted);font-size:13px;margin-top:2px}
 .signup-nudge .btn{flex:none}
 @media (max-width:600px){.signup-nudge{flex-direction:column;align-items:stretch}}
+
+/* ---------- 相似车壳推荐 ---------- */
+.sim-sub{font-size:14px;margin:-6px 0 14px}
+.sim-shelf>.sim-item{flex:0 0 auto;width:300px;scroll-snap-align:start;display:flex;flex-direction:column;gap:8px}
+.sim-shelf .sim-item .card{width:100%}
+.sim-diff{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);padding:0 4px;font-variant-numeric:tabular-nums}
+.sim-diff b{color:var(--text);font-weight:600}
+.sim-tag{height:22px;font-size:11px;padding:0 9px}
+.sim-tag.soft{background:var(--card2);color:var(--muted)}
+
+/* ---------- 语言切换 中 / EN ---------- */
+.nav-lang{display:inline-flex;align-items:center;height:28px;padding:2px;border-radius:999px;border:1px solid var(--line2);font-size:12px;font-weight:600;margin-right:-14px;flex:none}
+.nav-lang span{display:grid;place-items:center;min-width:28px;height:22px;padding:0 6px;border-radius:999px;color:var(--muted);transition:background .2s,color .2s}
+.nav-lang span.on{background:var(--text);color:#000}
+.nav-lang:hover span:not(.on){color:var(--text)}
+@media (max-width:760px){.nav-lang{margin-right:-18px}}
