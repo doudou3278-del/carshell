@@ -792,3 +792,6 @@ svg.ig-ico{stroke:currentColor;stroke-width:2;fill:none}
 .nav-lang span.on{background:var(--text);color:#000}
 .nav-lang:hover span:not(.on){color:var(--text)}
 @media (max-width:760px){.nav-lang{margin-right:-18px}}
+.nav-links a{white-space:nowrap}
+html[lang=en] .nav-links{gap:18px}
+@media (max-width:1000px){html[lang=en] .nav-links{gap:13px;font-size:12px}html[lang=en] .nav-inner{gap:20px}}
