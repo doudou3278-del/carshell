@@ -30,10 +30,10 @@ svg{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-l
 .brand-cn{font-size:14px;margin-right:4px;color:var(--text)}
 .brand-d{font-size:24px;color:var(--accent);line-height:1;text-shadow:0 0 18px rgba(0,255,102,.55)}
 .brand-ou{font-size:17px;color:var(--accent)}
-.nav-links{display:flex;gap:26px;margin-left:auto;font-size:13px}
+.nav-links{position:relative;display:flex;gap:26px;margin-left:auto;font-size:13px}
 .nav-links a{color:var(--muted);transition:color .2s;position:relative;padding:6px 0}
 .nav-links a:hover,.nav-links a.on{color:var(--text)}
-.nav-links a.on::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:2px;border-radius:2px;background:var(--accent)}
+.nav-links a.on::after{content:none}
 .badge{display:inline-block;min-width:16px;height:16px;padding:0 4px;margin-left:4px;border-radius:8px;background:var(--accent);color:#000;font-size:10px;line-height:16px;text-align:center;font-weight:700;vertical-align:1px}
 .nav-search{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;color:var(--muted);font-size:18px;transition:.2s}
 .nav-search:hover{color:var(--text);background:rgba(255,255,255,.08)}
@@ -801,3 +801,66 @@ html[lang=en] .nav-links{gap:18px}
 .shelf.dragging{scroll-snap-type:none;cursor:grabbing;user-select:none}
 .shelf.dragging *{pointer-events:none}
 @media (hover:hover) and (pointer:fine){.shelf{cursor:grab}}
+
+/* =========================================================
+   Motion polish — smoother, cooler (fx.js + app.js hooks)
+   ========================================================= */
+html{touch-action:manipulation}
+img{-webkit-user-drag:none}
+
+/* hero: stop the photo-wall marquee while scrolled away */
+#hero2.offscreen .h2-row{animation-play-state:paused}
+
+/* nav: one indicator that slides between links */
+.nav-ind{position:absolute;left:0;bottom:-2px;height:2px;width:0;border-radius:2px;background:var(--accent);box-shadow:0 0 12px rgba(0,255,102,.7);
+  pointer-events:none;opacity:0;transition:transform .55s var(--ease),width .55s var(--ease),opacity .3s}
+
+/* mobile tab bar: active icon pops */
+@media (max-width:760px){
+  .tabbar a svg{transition:transform .45s var(--spring)}
+  .tabbar a.on svg{transform:translateY(-2px) scale(1.12);filter:drop-shadow(0 0 8px rgba(0,255,102,.55))}
+  .tabbar a:active svg{transform:scale(.86)}
+}
+
+/* reading progress */
+.scroll-progress{position:fixed;left:0;right:0;top:0;height:2px;z-index:60;transform-origin:0 50%;transform:scaleX(0);opacity:0;pointer-events:none;
+  background:linear-gradient(90deg,rgba(0,255,102,.2),var(--accent));box-shadow:0 0 10px rgba(0,255,102,.6);transition:opacity .3s}
+
+/* images: shimmer placeholder, then sharpen in */
+.card-img:has(img.loading)::before{content:"";position:absolute;inset:0;
+  background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.06) 50%,transparent 70%) 0 0/250% 100%;animation:shimmer 1.3s linear infinite}
+@keyframes shimmer{from{background-position:150% 0}to{background-position:-100% 0}}
+.card-img img{transition:transform .9s var(--ease),opacity .6s ease,filter .8s ease}
+.card-img img.loading{opacity:0;filter:blur(14px);transform:scale(1.06)}
+
+/* cards: subtle 3D tilt follows the mouse (desktop) */
+.card.tilting,.model-tile.tilting,.tool-tile.tilting{transition:transform .25s ease-out,box-shadow .5s var(--ease)}
+.card.tilting:hover{transform:var(--tilt,none) translateY(-4px) scale(1.012)}
+.model-tile.tilting:hover,.tool-tile.tilting:hover{transform:var(--tilt,none) translateY(-3px)}
+
+/* shelves: cards glide in one after another when the row is revealed */
+.reveal:not(.in) .shelf>*{opacity:0}
+.reveal.in .shelf>*{animation:shelfIn .9s var(--ease) backwards;animation-delay:calc(var(--si,0) * 70ms + 120ms)}
+@keyframes shelfIn{from{opacity:0;transform:translateX(56px)}}
+
+/* primary buttons: light sweep on hover, springy press */
+.btn{transition:transform .35s var(--spring),background .2s,box-shadow .3s}
+.btn.primary{position:relative;overflow:hidden;isolation:isolate}
+.btn.primary::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%);
+  transform:translateX(-120%);transition:transform .7s var(--ease)}
+@media (hover:hover){.btn.primary:hover::after{transform:translateX(120%)}.btn.primary:hover{box-shadow:0 8px 28px -6px rgba(0,255,102,.55)}}
+
+/* page switches: old page lifts away, new page rises in; nav & tab bar stay put */
+.nav{view-transition-name:nav}
+@media (max-width:760px){.tabbar{view-transition-name:tabbar}}
+::view-transition-group(nav),::view-transition-group(tabbar){animation:none}
+::view-transition-old(root){animation:vtOut .26s cubic-bezier(.4,0,1,1) both}
+::view-transition-new(root){animation:vtIn .5s var(--ease) both}
+@keyframes vtOut{to{opacity:0;transform:translateY(-14px) scale(.985);filter:blur(4px)}}
+@keyframes vtIn{from{opacity:0;transform:translateY(22px) scale(1.01);filter:blur(6px)}}
+
+@media (prefers-reduced-motion:reduce){
+  .reveal:not(.in) .shelf>*{opacity:1}
+  .card-img img.loading{filter:none;transform:none}
+  ::view-transition-old(root),::view-transition-new(root){animation:none}
+}

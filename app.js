@@ -135,11 +135,18 @@ function heroFx() {
     copy.style.opacity = String(1 - p * 1.3);
     copy.style.filter = p > .02 ? `blur(${p * 8}px)` : '';
     if (scrollHint && p > .02) { scrollHint.style.transition = 'opacity .2s'; scrollHint.style.opacity = String(Math.max(0, 1 - p * 4)); } else if (scrollHint) scrollHint.style.opacity = '';
-    raf = requestAnimationFrame(tick);
+    if (visible) raf = requestAnimationFrame(tick);
   };
   hero.addEventListener('pointermove', onMove);
+  // only spend frames while the hero is on screen; pause the photo-wall marquee too
+  let visible = true;
+  const io = new IntersectionObserver(([e]) => {
+    visible = e.isIntersecting; hero.classList.toggle('offscreen', !visible);
+    cancelAnimationFrame(raf); if (visible && alive) raf = requestAnimationFrame(tick);
+  });
+  io.observe(hero);
   raf = requestAnimationFrame(tick);
-  heroCleanup = () => { alive = false; cancelAnimationFrame(raf); hero.removeEventListener('pointermove', onMove); heroCleanup = null; };
+  heroCleanup = () => { alive = false; cancelAnimationFrame(raf); io.disconnect(); hero.removeEventListener('pointermove', onMove); heroCleanup = null; };
 }
 function home() {
   const f = featuredCar();
@@ -893,6 +900,7 @@ function copy(text) { navigator.clipboard?.writeText(text).then(() => toast('已
 let io;
 function reveal() {
   io?.disconnect();
+  $$('.shelf').forEach(sh => [...sh.children].forEach((c, i) => c.style.setProperty('--si', Math.min(i, 8))));
   io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
   $$('.reveal').forEach(el => io.observe(el));
 }
@@ -941,7 +949,7 @@ function parallax() {
   addEventListener('scroll', on, { passive: true }); on();
 }
 addEventListener('scroll', () => $('#nav').classList.toggle('scrolled', scrollY > 8), { passive: true });
-addEventListener('resize', () => { drawBoard(); moveSeg($('#sortSeg')); });
+addEventListener('resize', () => { drawBoard(); moveSeg($('#sortSeg')); moveNavInd(); });
 document.addEventListener('fullscreenchange', () => setTimeout(drawBoard, 60));
 
 /* ---------- Supabase ---------- */
@@ -1689,7 +1697,14 @@ function renderPage(name) {
   if (document.startViewTransition && !reduceMotion && currentPage) document.startViewTransition(go); else go();
   if (route().name !== 'car') scrollTo({ top: 0, behavior: 'instant' });
 }
-function updateNav(name) { $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === name)); }
+function updateNav(name) { $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === name)); moveNavInd(); }
+function moveNavInd() {
+  const links = $('.nav-links'); if (!links) return;
+  let ind = $('.nav-ind', links); if (!ind) { ind = document.createElement('i'); ind.className = 'nav-ind'; links.appendChild(ind); }
+  const on = $('a.on', links);
+  if (!on || !on.offsetWidth) { ind.style.opacity = '0'; return; }
+  ind.style.opacity = '1'; ind.style.width = on.offsetWidth + 'px'; ind.style.transform = `translateX(${on.offsetLeft}px)`;
+}
 addEventListener('hashchange', render);
 footMeta();
 updateBadge();
