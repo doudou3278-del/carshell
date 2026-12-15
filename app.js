@@ -180,10 +180,10 @@ function home() {
       <div class="h2-glow" aria-hidden="true"></div>
       <div class="h2-shade" aria-hidden="true"></div>
       <div class="h2-copy" id="h2copy">
-        <p class="h2-eyebrow"><span class="dot"></span>1/24 RC 车壳尺寸库 · ${CARS.length} 款实测</p>
-        <h1 class="h2-title">${splitChars('每一毫米，', 'grad', 0)}<br>${splitChars('都有车友量过。', '', 5)}</h1>
-        <p class="h2-lead">轴距、轮距、车身长度与实拍图。挑壳、对比、上调车板，一站完成。</p>
-        <div class="hero-cta h2-cta"><a class="btn primary" href="#/library">浏览车壳库</a><a class="btn secondary" href="#/submit">投稿车壳</a><a class="btn ghost" href="#/setup">打开电子调车板 ${I.arrow}</a></div>
+        <p class="h2-eyebrow"><span class="dot"></span>1/24 RC 漂移车壳尺寸库</p>
+        <h1 class="h2-title">${splitChars('这个壳，', '', 0)}<br>${splitChars('能上我的车吗？', '', 4)}</h1>
+        <p class="h2-lead">${CARS.length} 款 1/24 漂移车壳，轴距和前后轮距都是车友拿卡尺量的。买壳前先查一下，别等装上了才发现轮眉对不上。</p>
+        <div class="hero-cta h2-cta"><a class="btn primary" href="#/library">查车壳尺寸</a><a class="btn secondary" href="#/submit">投稿车壳</a><a class="btn ghost" href="#/setup">打开调车板</a></div>
       </div>
       <a class="h2-scroll" href="#stats" aria-label="向下滑动"><span></span></a>
     </div>
@@ -196,7 +196,7 @@ function home() {
   </div>
     <p class="visit-strip${siteStats ? ' in' : ''}" id="visitStrip"${siteStats ? '' : ' hidden'}>${visitHTML()}</p></section>
   <section class="section reveal"><div class="wrap">
-    <div class="section-head"><div><h2>本周精选。</h2><p>这周被看得最多的一款。</p></div></div>
+    <div class="section-head"><div><h2>本周精选</h2><p>这周被看得最多的一款。</p></div></div>
     <a class="featured" href="#/car/${esc(f.id)}" id="featured">
       <img src="${esc(f.cover)}" alt="${esc(f.name)}">
       <div class="featured-copy">
@@ -205,20 +205,20 @@ function home() {
       </div>
     </a>
   </div></section>
-  ${onSale.length ? shelf('s-sale', '在售专区。', '车友在闲鱼出售的车壳，尺寸实测，一键跳转闲鱼。', onSale.map(card).join(''), '#/sale')
-    : `<section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>在售专区。</h2><p>车友在闲鱼出售的车壳，尺寸实测，一键跳转闲鱼。</p></div></div>
+  ${onSale.length ? shelf('s-sale', '在售专区', '车友在闲鱼出售的车壳，尺寸实测，一键跳转闲鱼。', onSale.map(card).join(''), '#/sale')
+    : `<section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>在售专区</h2><p>车友在闲鱼出售的车壳，尺寸实测，一键跳转闲鱼。</p></div></div>
       <a class="sale-cta" href="#/sale"><span class="pill sale-pill">在售</span><div><b>有壳想出？挂到这里。</b><span>投稿时打开「在售」贴上闲鱼链接，或在自己车壳的详情页点「设为在售」。</span></div><i>${I.arrow}</i></a></div></section>`}
-  ${shelf('s-latest', '最近收录。', '车友刚刚量完的新壳。', latest.map(card).join(''), '#/library')}
-  ${shelf('s-models', '按车型找。', '从 Silvia 到 Supra，按车系浏览。', modelTiles)}
-  ${shelf('s-pop', '最多浏览。', '大家都在看的热门车壳。', popular.map(card).join(''), '#/library?sort=views')}
-  ${wide.length ? shelf('s-wide', '宽体专区。', '宽体套件、扫描图和来源链接。', wide.map(card).join(''), '#/library?wide=1') : ''}
-  <section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>调车，不止看尺寸。</h2><p>从车壳尺寸到每一次试车记录。</p></div></div>
+  ${shelf('s-latest', '最近收录', '车友刚量完传上来的。', latest.map(card).join(''), '#/library')}
+  ${shelf('s-models', '按车型找', '从 Silvia 到 Supra，按车系浏览。', modelTiles)}
+  ${shelf('s-pop', '最多浏览', '这几款被点开得最多。', popular.map(card).join(''), '#/library?sort=views')}
+  ${wide.length ? shelf('s-wide', '宽体专区', '宽体套件、扫描图和来源链接。', wide.map(card).join(''), '#/library?wide=1') : ''}
+  <section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>壳装好了，再调车</h2><p>前束、外倾、阿克曼，还有每次试车的记录。</p></div></div>
     <div class="tool-tiles">
       <a class="tool-tile" href="#/setup"><b>电子调车板</b><span>1:1 实尺、前束外倾、AKM 转向对照</span><i>${I.ruler}</i></a>
       <a class="tool-tile" href="#/tools"><b>调车工具与记录</b><span>前束换算、四角配重、A/B 调校记录</span><i>${I.sliders}</i></a>
     </div></div></section>
   <section class="wrap"><div class="cta-band reveal">
-    <div><p class="eyebrow">电子调车板</p><h2>把屏幕，<br>变成 1:1 实尺。</h2><p>用尺子校准一次，任何车壳的轴距和轮距都能按真实毫米画在屏幕上，直接对照前束和外倾。</p><a class="btn primary" href="#/setup">开始调车</a></div>
+    <div><h2>平板放桌上，<br>就是调车台</h2><p>拿尺子校准一次，屏幕按真实毫米画出车轮和车壳轮眉。前束、外倾差多少，摆上去对着看就知道。</p><a class="btn primary" href="#/setup">打开调车板</a></div>
     ${miniBoard()}
   </div></section>`;
   countUp(); bindShelves(); parallax(); heroFx();
@@ -392,30 +392,43 @@ const CTL = [
   ['frontToe', '前束（前）', -5, 5, 0.5, '°'], ['rearToe', '前束（后）', -10, 10, 0.5, '°'], ['frontCamber', '外倾（前）', -20, 20, 0.5, '°'], ['rearCamber', '外倾（后）', -20, 20, 0.5, '°'],
   ['caster', '主销后倾 Caster', 0, 25, 0.5, '°']
 ];
+function valHtml(k) {
+  const v = board[k], u = CTL.find(c => c[0] === k)[5];
+  let hint = '';
+  if (k === 'frontToe' || k === 'rearToe') hint = v > 0 ? '内八' : v < 0 ? '外八' : '平行';
+  if (k === 'frontCamber' || k === 'rearCamber') hint = v < 0 ? '负' : v > 0 ? '正' : '';
+  return `${v > 0 && u === '°' && k !== 'caster' ? '+' : ''}${v}<small>${u}</small>${hint ? `<em>${hint}</em>` : ''}`;
+}
 function setup() {
   const q = parseQuery();
   if (q.car && BY_ID.has(q.car)) loadCarToBoard(BY_ID.get(q.car), false);
-  const ctl = ([k, l, min, max, step, u]) => `<div class="ctl"><div class="ctl-head"><span>${l}</span><output id="o-${k}">${board[k]}<small>${u}</small></output></div><div class="stepper"><button data-step="${k}" data-d="-${step}" aria-label="减少${l}">−</button><input type="range" id="r-${k}" min="${min}" max="${max}" step="${step}" value="${board[k]}" aria-label="${l}"><button data-step="${k}" data-d="${step}" aria-label="增加${l}">+</button></div></div>`;
+  const C = Object.fromEntries(CTL.map(c => [c[0], c]));
+  const row = (k, l, en) => { const [, full, min, max, step, u] = C[k];
+    return `<div class="b-row" data-k="${k}"><div class="b-row-head"><span class="b-lab">${l}<small>${en}</small></span>
+      <span class="b-val"><button data-step="${k}" data-d="-${step}" aria-label="减少${full}">−</button><output id="o-${k}">${valHtml(k)}</output><button data-step="${k}" data-d="${step}" aria-label="增加${full}">+</button></span></div>
+      <input type="range" class="b-scale${min < 0 ? ' signed' : ''}" id="r-${k}" min="${min}" max="${max}" step="${step}" value="${board[k]}" aria-label="${full}"></div>`; };
   app.innerHTML = `
-  <section class="wrap lib-head page-enter lib-head-row"><div><h1>电子调车板</h1><p>按真实毫米绘制。先用尺子校准一次，再对照前束、外倾和轮距。</p></div><span class="mini-actions"><a class="btn secondary" href="#/tools">调车工具与记录 ${I.arrow}</a></span></section>
-  <section class="wrap setup">
-    <div class="controls">
-      <div class="ctl scale-card"><div class="ctl-head"><span>比例与轮胎</span><small class="muted">按你的轮胎改</small></div>
-        <div class="seg seg-full" id="scaleSeg"><i></i>${Object.keys(SCALES).map(k => `<button data-scale="${k}">${k}</button>`).join('')}</div>
-        <div class="mini-grid" style="margin-top:10px"><label class="mini-f"><span>轮胎外径</span><div class="unit"><input id="tireD" inputmode="decimal" value="${rig.tireD}"><em>mm</em></div></label><label class="mini-f"><span>轮胎宽度</span><div class="unit"><input id="tireW" inputmode="decimal" value="${rig.tireW}"><em>mm</em></div></label></div></div>
+  <section class="wrap bench-head page-enter"><div><h1>电子调车板</h1><p>拿尺子校准一次，屏幕上的车轮就是真实毫米。改前束、外倾、轮距，马上能看到车轮怎么变。</p></div>
+    <a class="btn secondary" href="#/tools">调车工具与记录 ${I.arrow}</a></section>
+  <section class="wrap bench">
+    <div class="bsheet">
+      <div class="bsheet-top">
+        <div class="bsheet-cell"><span>比例</span><div class="seg" id="scaleSeg"><i></i>${Object.keys(SCALES).map(k => `<button data-scale="${k}">${k}</button>`).join('')}</div></div>
+        <label class="bsheet-cell"><span>轮胎外径</span><div class="unit"><input id="tireD" inputmode="decimal" value="${rig.tireD}"><em>mm</em></div></label>
+        <label class="bsheet-cell"><span>轮胎宽</span><div class="unit"><input id="tireW" inputmode="decimal" value="${rig.tireW}"><em>mm</em></div></label>
+      </div>
       <div class="pick-car" id="pickCar" role="button" tabindex="0">${boardCarHtml()}</div>
-      ${ctl(CTL[0])}${ctl(CTL[1])}${ctl(CTL[2])}
-      <div class="ctl-pair">${ctl(CTL[3])}${ctl(CTL[4])}</div>
-      <div class="ctl-pair">${ctl(CTL[5])}${ctl(CTL[6])}</div>
-      ${ctl(CTL[7])}
-      <button class="btn secondary" id="resetBoard">恢复默认</button>
+      <div class="axle front"><h3>前轴</h3>${row('frontTrack', '轮距', 'Track')}${row('frontToe', '前束', 'Toe')}${row('frontCamber', '外倾', 'Camber')}${row('caster', '主销后倾', 'Caster')}</div>
+      <div class="axle mid">${row('wheelbase', '轴距', 'Wheelbase')}</div>
+      <div class="axle rear"><h3>后轴</h3>${row('rearTrack', '轮距', 'Track')}${row('rearToe', '后束', 'Toe')}${row('rearCamber', '外倾', 'Camber')}</div>
+      <button class="bsheet-reset" id="resetBoard">恢复默认</button>
     </div>
-    <div class="board-card" id="boardCard"><canvas id="board"></canvas>
+    <div class="board-wrap"><div class="board-card" id="boardCard"><canvas id="board"></canvas>
       <div class="board-bar"><span class="status" id="boardStatus"><i></i>未校准</span><span style="display:flex;gap:8px"><button class="btn small secondary" id="calBtn">${I.ruler} 校准</button><button class="round" id="fsBtn" aria-label="全屏">${I.expand}</button></span></div>
-    </div>
+    </div></div>
   </section>
   <section class="wrap akm" id="akm">
-    <div class="section-head"><div><p class="eyebrow">ACKERMANN</p><h2>阿克曼 AKM。</h2><p>转动方向，看两前轮怎么分角度。画板上的虚线是两前轮的转向中心线：交在后轴上一点是理想阿克曼，错开越多偏离越大。</p></div></div>
+    <div class="section-head"><div><h2>阿克曼 AKM</h2><p>转动方向，看两前轮怎么分角度。画板上的虚线是两前轮的转向中心线：交在后轴上一点是理想阿克曼，错开越多偏离越大。</p></div></div>
     <div class="akm-grid">
       <div class="akm-card akm-live">
         <div class="akm-wheel-row"><div class="steer-wheel" id="steerWheel" role="slider" tabindex="0" aria-label="方向盘，左右方向键转动" aria-valuemin="-100" aria-valuemax="100"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle cx="50" cy="50" r="9"/><path d="M6 50h35M59 50h35M50 59v35"/><path class="tick" d="M50 6v10"/></svg></div>
@@ -443,7 +456,7 @@ function setup() {
     ${srcLinks(['rcfYear', 'rcfTune'])}
   </section>
   <section class="wrap tune" id="tune">
-    <div class="section-head"><div><p class="eyebrow">RWD DRIFT TUNING</p><h2>后驱漂移调校。</h2><p>参考 1/24 车友经验整理，个别项借鉴 1/10 后驱教学。没有一套适合所有车的数值：每次只改一项，试车后记下来。</p></div></div>
+    <div class="section-head"><div><h2>后驱漂移调校</h2><p>参考 1/24 车友经验整理，个别项借鉴 1/10 后驱教学。没有一套适合所有车的数值：每次只改一项，试车后记下来。</p></div></div>
     <div class="seg tune-seg" id="tuneSeg"><i></i><button data-t="base">起步设定</button><button data-t="fix">症状诊断</button><button data-t="fit">车壳适配</button></div>
     <div id="tuneBody"></div>
   </section>`;
@@ -451,7 +464,7 @@ function setup() {
     const r = $('#r-' + k);
     const upd = () => { r.style.setProperty('--p', ((r.value - r.min) / (r.max - r.min) * 100) + '%'); };
     upd();
-    r.addEventListener('input', () => { board[k] = +r.value; $('#o-' + k).innerHTML = `${board[k]}<small>${u}</small>`; upd(); saveBoard(); });
+    r.addEventListener('input', () => { board[k] = +r.value; $('#o-' + k).innerHTML = valHtml(k); upd(); saveBoard(); });
   });
   app.addEventListener('click', stepHandler);
   $('#resetBoard').onclick = () => { board = { ...DEFAULT_BOARD }; boardCar = null; saveBoard(); setup(); };
@@ -683,7 +696,9 @@ function drawBoard() {
   const ok = cal && cal.key === screenKey();
   const st0 = steeringNow();
   const sc = boardCar && rig.shellOn && BY_ID.get(boardCar);
-  const g = SetupBoard.draw(ctx, rect.width, rect.height, ok ? cal.scale : { x: 3.78, y: 3.78 }, board, !!ok, null, st0.draw, false, null,
+  // Uncalibrated: shrink the preview so the whole car fits the (possibly short, on phones) board.
+  const fit = Math.max(1.2, Math.min(3.78, (rect.height - 90) / (board.wheelbase + rig.tireD + 24), (rect.width - 60) / (Math.max(board.frontTrack, board.rearTrack) + rig.tireW * 2 + 24)));
+  const g = SetupBoard.draw(ctx, rect.width, rect.height, ok ? cal.scale : { x: fit, y: fit }, board, !!ok, null, st0.draw, false, null,
     { tire: { w: rig.tireW, d: rig.tireD }, shell: sc && sc.wb ? { wb: sc.wb, ft: sc.ft, rt: sc.rt, name: sc.name } : null, akmLines: akm.lines });
   renderWheelRead();
   const st = $('#boardStatus');
