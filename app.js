@@ -165,8 +165,6 @@ function home() {
   const totalViews = CARS.reduce((s, c) => s + c.views, 0);
   const contributors = new Set(CARS.map(c => c.byId || c.by)).size;
   const latest = CARS.slice(0, 12);
-  const popular = [...CARS].sort((a, b) => b.views - a.views).slice(0, 12);
-  const wide = CARS.filter(c => c.wide).slice(0, 12);
   const onSale = saleCars().sort((a, b) => b.saleMs - a.saleMs).slice(0, 12);
   const modelTiles = models().map(([m, n]) => {
     const cover = CARS.find(c => c.model === m);
@@ -205,20 +203,13 @@ function home() {
       </div>
     </a>
   </div></section>
+  ${shelf('s-latest', '最近收录', '车友刚量完传上来的。', latest.map(card).join(''), '#/library')}
   ${onSale.length ? shelf('s-sale', '在售专区', '车友在闲鱼出售的车壳，尺寸实测，一键跳转闲鱼。', onSale.map(card).join(''), '#/sale')
     : `<section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>在售专区</h2><p>车友在闲鱼出售的车壳，尺寸实测，一键跳转闲鱼。</p></div></div>
       <a class="sale-cta" href="#/sale"><span class="pill sale-pill">在售</span><div><b>有壳想出？挂到这里。</b><span>投稿时打开「在售」贴上闲鱼链接，或在自己车壳的详情页点「设为在售」。</span></div><i>${I.arrow}</i></a></div></section>`}
-  ${shelf('s-latest', '最近收录', '车友刚量完传上来的。', latest.map(card).join(''), '#/library')}
   ${shelf('s-models', '按车型找', '从 Silvia 到 Supra，按车系浏览。', modelTiles)}
-  ${shelf('s-pop', '最多浏览', '这几款被点开得最多。', popular.map(card).join(''), '#/library?sort=views')}
-  ${wide.length ? shelf('s-wide', '宽体专区', '宽体套件、扫描图和来源链接。', wide.map(card).join(''), '#/library?wide=1') : ''}
-  <section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>壳装好了，再调车</h2><p>前束、外倾、阿克曼，还有每次试车的记录。</p></div></div>
-    <div class="tool-tiles">
-      <a class="tool-tile" href="#/setup"><b>电子调车板</b><span>1:1 实尺、前束外倾、AKM 转向对照</span><i>${I.ruler}</i></a>
-      <a class="tool-tile" href="#/tools"><b>调车工具与记录</b><span>前束换算、四角配重、A/B 调校记录</span><i>${I.sliders}</i></a>
-    </div></div></section>
   <section class="wrap"><div class="cta-band reveal">
-    <div><h2>平板放桌上，<br>就是调车台</h2><p>拿尺子校准一次，屏幕按真实毫米画出车轮和车壳轮眉。前束、外倾差多少，摆上去对着看就知道。</p><a class="btn primary" href="#/setup">打开调车板</a></div>
+    <div><h2>平板放桌上，<br>就是调车台</h2><p>拿尺子校准一次，屏幕按真实毫米画出车轮和车壳轮眉。前束、外倾差多少，摆上去对着看就知道。</p><div class="cta-btns"><a class="btn primary" href="#/setup">打开调车板</a><a class="btn ghost" href="#/tools">调车工具与记录</a></div></div>
     ${miniBoard()}
   </div></section>`;
   countUp(); bindShelves(); parallax(); heroFx();
@@ -428,35 +419,37 @@ function setup() {
     </div></div>
   </section>
   <section class="wrap akm" id="akm">
-    <div class="section-head"><div><h2>阿克曼 AKM</h2><p>转动方向，看两前轮怎么分角度。画板上的虚线是两前轮的转向中心线：交在后轴上一点是理想阿克曼，错开越多偏离越大。</p></div></div>
-    <div class="akm-grid">
-      <div class="akm-card akm-live">
-        <div class="akm-wheel-row"><div class="steer-wheel" id="steerWheel" role="slider" tabindex="0" aria-label="方向盘，左右方向键转动" aria-valuemin="-100" aria-valuemax="100"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle cx="50" cy="50" r="9"/><path d="M6 50h35M59 50h35M50 59v35"/><path class="tick" d="M50 6v10"/></svg></div>
-          <div class="akm-pos"><span id="akmWhere">回中</span><b id="akmRel">—</b></div></div>
-        <input type="range" id="steerPos" class="steer-range" min="-100" max="100" step="1" value="0" aria-label="转向位置">
-        <div class="akm-ticks"><span>左满舵</span><button id="akmCenter">回中</button><span>右满舵</span></div>
+    <div class="section-head"><div><h2>阿克曼 AKM</h2><p>打方向，看两个前轮各转多少度。画板上两条虚线在后轴交于一点，就是理想阿克曼。</p></div></div>
+    <div class="bench akm-bench">
+      <div class="bsheet">
+        <div class="b-row"><div class="b-row-head"><span class="b-lab">方向<small>Steering</small></span>
+          <span class="b-val"><button data-target="steerPos" data-d="-10" aria-label="向左打">−</button><output id="akmWhere">回中</output><button data-target="steerPos" data-d="10" aria-label="向右打">+</button></span></div>
+          <input type="range" id="steerPos" class="b-scale signed" min="-100" max="100" step="1" value="0" aria-label="转向位置">
+          <div class="b-ends"><span>左满舵</span><button id="akmCenter">回中</button><span>右满舵</span></div></div>
         <div class="akm-read" id="akmRead"></div>
+        <div class="b-row"><div class="b-row-head"><span class="b-lab">满舵内轮角<small>Max lock</small></span>
+          <span class="b-val"><button data-target="akmMax" data-d="-1" aria-label="减少满舵内轮角">−</button><output id="akmMaxOut"></output><button data-target="akmMax" data-d="1" aria-label="增加满舵内轮角">+</button></span></div>
+          <input type="range" id="akmMax" class="b-scale" min="20" max="80" step="1" aria-label="满舵内轮角"></div>
+        <div class="b-row"><div class="b-row-head"><span class="b-lab">阿克曼<small>Ackermann</small></span>
+          <span class="b-val"><button data-target="akmPct" data-d="-5" aria-label="减少阿克曼">−</button><output id="akmPctOut"></output><button data-target="akmPct" data-d="5" aria-label="增加阿克曼">+</button></span></div>
+          <input type="range" id="akmPct" class="b-scale" min="-100" max="120" step="5" aria-label="阿克曼百分比">
+          <div class="akm-presets">${AKM_PRESETS.map(([v, l]) => `<button class="chip" data-pct="${v}">${l}</button>`).join('')}</div></div>
+        <label class="b-switch"><span>画板上画转向中心线</span><input type="checkbox" id="akmLines"><i class="switch"></i></label>
+        <label class="b-switch"><span>画板上画轮角刻度</span><input type="checkbox" id="akmScale"><i class="switch"></i></label>
       </div>
-      <div class="akm-card akm-chart"><div class="akm-chart-head"><b>内外轮角曲线</b><span class="legend"><i class="li"></i>内轮<i class="lo"></i>外轮<i class="ld"></i>角差</span></div><div id="akmChart"></div></div>
-      <div class="akm-card akm-set">
-        <div class="ctl-head"><span>满舵内轮角</span><output id="akmMaxOut"></output></div>
-        <input type="range" id="akmMax" min="20" max="80" step="1">
-        <div class="ctl-head" style="margin-top:14px"><span>阿克曼</span><output id="akmPctOut"></output></div>
-        <input type="range" id="akmPct" min="-100" max="120" step="5">
-        <div class="chips akm-presets">${AKM_PRESETS.map(([v, l]) => `<button class="chip" data-pct="${v}">${l}</button>`).join('')}</div>
-        <label class="switch-row small"><span>画转向中心线</span><input type="checkbox" id="akmLines"><i class="switch"></i></label>
-        <label class="switch-row small"><span>轮角刻度</span><input type="checkbox" id="akmScale"><i class="switch"></i></label>
-        <details class="akm-measure"><summary>实测反推：我的车现在是多少？</summary>
+      <div class="bsheet akm-side">
+        <div class="akm-chart-head"><b>内外轮角曲线</b><span class="legend"><i class="li"></i>内轮<i class="lo"></i>外轮<i class="ld"></i>角差</span></div>
+        <div id="akmChart"></div>
+        <details class="akm-measure"><summary>实测反推：我的车现在是多少阿克曼？</summary>
           <p class="muted mini">把车打到左满舵，用量角器或画板刻度量两前轮相对车身中线的角度（不含前束），填进来。</p>
           <div class="mini-grid"><label class="mini-f"><span>内轮（左轮）</span><div class="unit"><input id="mIn" inputmode="decimal" placeholder="如 58"><em>°</em></div></label><label class="mini-f"><span>外轮（右轮）</span><div class="unit"><input id="mOut" inputmode="decimal" placeholder="如 52"><em>°</em></div></label></div>
           <p class="mini" id="mResult"></p><button class="btn small primary" id="mApply" hidden>按实测设置</button></details>
       </div>
     </div>
-    <p class="muted small-note akm-note">简化模型：内轮角随方向线性增加，外轮角由轴距、前轮距和阿克曼 % 推算；不含 Caster/KPI、连杆非线性和间隙。车友经验：保留一点点正阿克曼比较好开，给太多容易扎弯心、让车尾更快；反阿克曼要手上很细。</p>
-    ${srcLinks(['rcfYear', 'rcfTune'])}
+    <details class="fine"><summary>说明与参考来源</summary><p>简化模型：内轮角随方向线性增加，外轮角由轴距、前轮距和阿克曼 % 推算；不含 Caster/KPI、连杆非线性和间隙。车友经验：保留一点点正阿克曼比较好开，给太多容易扎弯心、让车尾更快；反阿克曼要手上很细。</p>${srcLinks(['rcfYear', 'rcfTune'])}</details>
   </section>
   <section class="wrap tune" id="tune">
-    <div class="section-head"><div><h2>后驱漂移调校</h2><p>参考 1/24 车友经验整理，个别项借鉴 1/10 后驱教学。没有一套适合所有车的数值：每次只改一项，试车后记下来。</p></div></div>
+    <div class="section-head"><div><h2>后驱漂移调校</h2><p>车友经验整理的起步数值和常见问题。每次只改一项，试完车记下来。</p></div></div>
     <div class="seg tune-seg" id="tuneSeg"><i></i><button data-t="base">起步设定</button><button data-t="fix">症状诊断</button><button data-t="fit">车壳适配</button></div>
     <div id="tuneBody"></div>
   </section>`;
@@ -539,15 +532,15 @@ function renderTune() {
 </div>
       <div class="base-table">${B.rows.map(([k, l, range, v, why, u = '°']) => `<div class="base-row${k.startsWith('akm') ? ' akm-row' : ''}"><div><b>${l}${k.startsWith('akm') ? ' <span class="tag-akm">AKM</span>' : ''}</b><small>${esc(why)}</small></div><span class="range">${range}</span><span class="now">当前 ${k === 'akmPct' ? pctLabel(akm.pct) : k === 'akmMax' ? akm.maxIn + '°' : board[k] + u}</span><button class="btn small secondary" data-set="${k}" data-v="${v}">设为 ${k === 'akmPct' ? pctLabel(v) : v + u}</button></div>`).join('')}</div>
       <div class="mini-actions"><button class="btn primary" id="applyBase">全部套用到调车板</button></div>
-      <p class="muted small-note">这些是起点，不是答案。路面、轮胎、车架几何不同，结果会差很多。套用后建议在「调车工具 → 调校记录」记一笔再试车。</p>${srcLinks(B.src)}</div>`;
+      <details class="fine"><summary>说明与参考来源</summary><p>这些是起点，不是答案。路面、轮胎、车架几何不同，结果会差很多。套用后建议在「调车工具 → 调校记录」记一笔再试车。</p>${srcLinks(B.src)}</details></div>`;
     $$('#tuneBody [data-set]').forEach(b => b.onclick = () => { setBoardValue(b.dataset.set, +b.dataset.v); renderTune(); });
     $('#applyBase').onclick = () => { B.rows.forEach(([k, , , v]) => setBoardValue(k, v)); toast(`已套用 ${B.title} 起步参考`); renderTune(); };
   }
   if (tuneTab === 'fix') {
     body.innerHTML = `<div class="fix-grid">${FIXES.map(f => `<article class="fix-card"><h3>${f.t}</h3><p class="muted">${f.d}</p>
       ${f.acts.length ? `<div class="fix-acts">${f.acts.map(([k, d, l]) => `<button class="fix-act" data-k="${k}" data-d="${d}"><span>${l}</span><b>${d > 0 ? '+' : ''}${d}${['frontTrack', 'rearTrack'].includes(k) ? ' mm' : '°'}</b></button>`).join('')}</div>` : ''}
-      ${f.tips.length ? `<ul class="fix-tips">${f.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${srcLinks(f.src)}</article>`).join('')}</div>
-      <p class="muted small-note">点一项就在调车板上改一小步，屏幕上能看到车轮变化。这是方向，不是定量：先改一项、试车、再决定要不要继续。</p>`;
+      ${f.tips.length ? `<ul class="fix-tips">${f.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</article>`).join('')}</div>
+      <details class="fine"><summary>说明与参考来源</summary><p>点一项就在调车板上改一小步，屏幕上能看到车轮变化。这是方向，不是定量：先改一项、试车、再决定要不要继续。</p>${srcLinks([...new Set(FIXES.flatMap(f => f.src))])}</details>`;
     $$('#tuneBody .fix-act').forEach(b => b.onclick = () => { const k = b.dataset.k, d = +b.dataset.d; setBoardValue(k, (board[k] || 0) + d); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); toast(`${b.querySelector('span').textContent}：现在 ${board[k]}${['frontTrack', 'rearTrack'].includes(k) ? ' mm' : '°'}`); });
   }
   if (tuneTab === 'fit') {
@@ -605,17 +598,15 @@ const pctLabel = p => `${p > 0 ? '+' : ''}${p}%`;
 function renderWheelRead() {
   if (!$('#akmRead')) return;
   const r = akmAt(akm.pos), pos = akm.pos;
-  $('#steerWheel').style.transform = `rotate(${pos * 1.8}deg)`; $('#steerWheel').setAttribute('aria-valuenow', pos);
   $('#steerPos').value = pos; $('#steerPos').style.setProperty('--p', ((pos + 100) / 2) + '%');
-  $('#akmWhere').textContent = pos === 0 ? '回中' : `${pos < 0 ? '左' : '右'} ${Math.abs(pos)}%`;
-  $('#akmRel').textContent = r.relation;
+  $('#akmWhere').innerHTML = pos === 0 ? '回中' : `${pos < 0 ? '左' : '右'} ${Math.abs(pos)}<small>%</small>`;
   $('#akmRead').innerHTML = `<div><span>内轮</span><b>${r.inner}°</b></div><div><span>外轮</span><b>${r.outer}°</b></div><div><span>角差</span><b>${r.diff > 0 ? '+' : ''}${r.diff}°</b></div>
-    <div><span>转向中心错位</span><b>${r.centerGap == null ? '—' : r.centerGap.toFixed(1) + '<small>mm</small>'}</b></div>`;
+    <div><span>中心错位</span><b>${r.centerGap == null ? '—' : r.centerGap.toFixed(1) + '<small>mm</small>'}</b></div>`;
   renderAkmChart();
 }
 function renderAkmChart() {
   const box = $('#akmChart'); if (!box) return;
-  const W = 320, H = 190, P = { l: 30, r: 10, t: 10, b: 24 }, L = board.wheelbase, T = board.frontTrack;
+  const W = Math.max(280, Math.round(box.clientWidth || 560)), H = Math.round(Math.min(300, Math.max(180, W * 0.46))), P = { l: 34, r: 12, t: 12, b: 26 }, L = board.wheelbase, T = board.frontTrack;
   const pts = Array.from({ length: 51 }, (_, i) => { const k = i / 50, inner = akm.maxIn * k, outer = outerFor(inner, akm.pct, L, T); return { k, inner, outer, diff: inner - outer }; });
   const ymax = Math.max(10, Math.ceil(Math.max(...pts.map(p => Math.max(p.inner, p.outer))) / 10) * 10), ymin = Math.min(0, Math.floor(Math.min(...pts.map(p => p.diff)) / 5) * 5);
   const x = k => P.l + k * (W - P.l - P.r), y = v => P.t + (ymax - v) / (ymax - ymin) * (H - P.t - P.b);
@@ -655,15 +646,11 @@ function bindAkm() {
   };
   ['mIn', 'mOut'].forEach(id => $('#' + id).oninput = calcMeasured);
   $('#mApply').onclick = () => { const m = calcMeasured(); if (!m) return; akm.maxIn = Math.round(Math.max(20, Math.min(80, m.i))); akm.pct = Math.max(-100, Math.min(120, Math.round(m.pct / 5) * 5)); akm.pos = -100; saveAkm(); syncSet(); drawBoard(); toast('已按实测设置满舵角和阿克曼'); };
-  const wheel = $('#steerWheel'); let start = null;
-  wheel.addEventListener('pointerdown', e => { wheel.setPointerCapture(e.pointerId); const r = wheel.getBoundingClientRect(); start = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, a: Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)), pos: akm.pos }; });
-  wheel.addEventListener('pointermove', e => { if (!start) return; let d = Math.atan2(e.clientY - start.cy, e.clientX - start.cx) - start.a; d = Math.atan2(Math.sin(d), Math.cos(d)); start.pos += d / RAD / 1.8; start.a += d; setPos(start.pos); });
-  wheel.addEventListener('pointerup', () => { start = null; });
-  wheel.addEventListener('dblclick', () => setPos(0));
-  wheel.addEventListener('keydown', e => { const k = { ArrowLeft: -5, ArrowRight: 5, ArrowDown: -1, ArrowUp: 1 }[e.key]; if (k) { e.preventDefault(); setPos(akm.pos + k); } if (e.key === 'Home' || e.key === '0') setPos(0); });
   syncSet(); renderWheelRead();
 }
 function stepHandler(e) {
+  const t = e.target.closest('[data-target]');
+  if (t) { const r = $('#' + t.dataset.target); r.value = Math.max(+r.min, Math.min(+r.max, +r.value + +t.dataset.d)); r.dispatchEvent(new Event('input')); return; }
   const b = e.target.closest('[data-step]'); if (!b) return;
   const k = b.dataset.step, r = $('#r-' + k); if (!r) return;
   r.value = Math.round((+r.value + +b.dataset.d) * 10) / 10; r.dispatchEvent(new Event('input'));
@@ -1034,7 +1021,7 @@ function parallax() {
   addEventListener('scroll', on, { passive: true }); on();
 }
 addEventListener('scroll', () => $('#nav').classList.toggle('scrolled', scrollY > 8), { passive: true });
-addEventListener('resize', () => { drawBoard(); moveSeg($('#sortSeg')); moveNavInd(); });
+addEventListener('resize', () => { drawBoard(); renderAkmChart(); moveSeg($('#sortSeg')); moveNavInd(); });
 document.addEventListener('fullscreenchange', () => setTimeout(drawBoard, 60));
 
 /* ---------- Supabase ---------- */

@@ -984,3 +984,63 @@ input.b-scale::-moz-range-thumb{width:3px;height:22px;border-radius:1px;backgrou
 .fix-act:hover{background:#1a1c1e}
 .bench .board-card:fullscreen,.bench .board-card:fullscreen canvas{max-height:none;height:100vh;border-radius:0}
 @media (max-width:900px){.bench .b-row,.bench .bsheet-cell,.bench .pick-car{scroll-margin-top:calc(52px + 44vh + 30px);scroll-margin-bottom:90px}}
+
+/* ---------- AKM + 后驱调校：同一套调车表面板 ---------- */
+.akm-bench{margin-top:20px}
+.akm-bench .bsheet{align-self:start}
+.b-ends{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--dim);margin-top:2px}
+.b-ends button{font-size:12px;color:var(--accent);padding:2px 8px;border-radius:6px}
+.b-ends button:hover{background:#1f2124}
+.bsheet .akm-read{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:2px 16px 8px;border:1px solid var(--hair);border-radius:10px;overflow:hidden;background:none}
+.bsheet .akm-read div{background:#0f1011;padding:8px 10px;display:flex;flex-direction:column;gap:2px;border-radius:0}
+.bsheet .akm-read div+div{border-left:1px solid var(--hair)}
+.bsheet .akm-read span{font-size:11px;color:var(--dim)}
+.bsheet .akm-read b{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.bsheet .akm-read b small{font-size:10px;color:var(--muted);font-weight:400}
+.bsheet .akm-presets{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.bsheet .akm-presets .chip{height:26px;padding:0 10px;font-size:12px;border-radius:7px;background:#0f1011;border:1px solid var(--hair)}
+.bsheet .akm-presets .chip.on{background:var(--text);color:#000;border-color:var(--text)}
+.b-switch{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--hair);font-size:14px;cursor:pointer}
+.b-switch input{position:absolute;opacity:0;pointer-events:none}
+.akm-side{padding:16px 18px 6px}
+.akm-side .akm-chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px}
+.akm-side #akmChart{margin-top:10px}
+.akm-side .akm-svg{width:100%;height:auto;max-height:340px;display:block}
+.akm-side .akm-measure{margin:14px -18px 0;padding:12px 18px;border-top:1px solid var(--hair);border-radius:0;background:none}
+.akm-side .akm-measure summary{font-size:14px;color:var(--text)}
+details.fine{margin-top:14px;font-size:13px;color:var(--muted)}
+details.fine summary{cursor:pointer;color:var(--dim);font-size:13px;list-style:none;display:inline-flex;align-items:center;gap:6px}
+details.fine summary::-webkit-details-marker{display:none}
+details.fine summary::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .2s}
+details.fine[open] summary::before{transform:rotate(45deg)}
+details.fine summary:hover{color:var(--text)}
+details.fine p{margin:10px 0;line-height:1.7;max-width:60em}
+/* 起步设定表 */
+.tune .form-card{padding:0;overflow:hidden}
+.tune .form-card>.lib-head-row{padding:18px 20px 14px;border-bottom:1px solid #2a2c2f;margin:0}
+.tune .form-card>.lib-head-row h3{font-size:18px}
+.tune .form-card>.lib-head-row p{font-size:14px;margin-top:4px}
+.tune .base-table{background:none;border-radius:0;margin:0;gap:0;display:block}
+.tune .base-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto auto;align-items:center;gap:16px;padding:12px 20px;background:none;border-radius:0}
+.tune .base-row+.base-row{border-top:1px solid rgba(255,255,255,.05)}
+.tune .base-row b{font-size:15px;font-weight:500}
+.tune .base-row small{display:block;font-size:12px;color:var(--dim);margin-top:2px}
+.tune .base-row .range{color:var(--accent);font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
+.tune .base-row .now{font-size:12px;color:var(--dim);white-space:nowrap}
+.tune .base-row .btn{background:#0e0f10;border:1px solid #2a2c2f;height:32px;border-radius:8px}
+.tune .tag-akm{font-size:10px;padding:1px 5px;border-radius:4px;background:#1f2124;color:var(--muted);vertical-align:2px;font-weight:500}
+.tune .mini-actions{padding:16px 20px 0;margin:0}
+.tune .form-card>details.fine{padding:0 20px 18px}
+.tune .fix-card h3{font-size:17px}
+.tune .fix-card{padding:18px}
+@media (max-width:900px){
+  .akm-bench{display:flex;flex-direction:column;gap:14px}
+  .tune .base-row{grid-template-columns:1fr auto;gap:6px 12px}
+  .tune .base-row .range{grid-column:1}
+  .tune .base-row .now{display:none}
+  .tune .base-row .btn{grid-row:1/span 2;grid-column:2}
+}
+.tune .base-row .range{text-align:left}
+.cta-band .cta-btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.cta-band .cta-btns .btn{margin:0}
+.akm-side .akm-svg{max-height:none}.akm-side .akm-svg text{font-size:11px}
