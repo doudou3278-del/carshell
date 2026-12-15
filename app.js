@@ -31,9 +31,20 @@ const loggedIn = () => wxLogged || !!acct;
 if (profile?.nickname && !nickname) nickname = profile.nickname;
 const COLS = 'id,name,brand,model,scale,wide,wide_link,len,wb,ft,rt,cover,thumb,ratio,finished,scan,parts,note,by_name,by_id,avatar,views,base_likes,like_count,week,week_key,created_ms,status,for_sale,sale_url,sale_price,sale_ms';
 const BRANDS = ['田宫', '青岛社', '长谷川', '富士美', '京商', '其他'];
-const MODEL_RULES = [['RX-7', 'rx[ -]?7|fd3s|fc3s'], ['Supra', 'supra|苏普拉|牛魔王'], ['GT-R', 'gt[ -]?r|skyline|斯凯莱茵|(^|[^a-z0-9])r3[2345]([^a-z0-9]|$)'], ['86/BRZ', 'gt[ -]?86|gr[ -]?86|brz|(^|[^a-z0-9])86([^a-z0-9]|$)'], ['AE86', 'ae[ -]?86|豆腐店|trueno|levin'], ['Silvia', 'silvia|西尔维娅|180[ -]?sx|240[ -]?sx|(^|[^a-z0-9])s1[345]([^a-z0-9]|$)'], ['Fairlady Z', 'fairlady|350[ -]?z|370[ -]?z|400[ -]?z|(^|[^a-z0-9])z3[234]([^a-z0-9]|$)'], ['Lancer Evo', 'lancer|evolution|(^|[^a-z])evo([^a-z]|$)|蓝瑟'], ['Impreza', 'impreza|wrx|翼豹'], ['NSX', 'nsx'], ['MX-5', 'mx[ -]?5|miata|马自达小跑'], ['S2000', 's[ -]?2000'], ['Civic', 'civic|思域']];
-const MODEL_NAMES = MODEL_RULES.map(r => r[0]).concat('其他');
-function inferModel(name) { for (const i of [4, 0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12]) if (new RegExp(MODEL_RULES[i][1], 'i').test(name || '')) return MODEL_RULES[i][0]; return '其他'; }
+const MODEL_RULES = [
+  ['Supra', 'supra|supar|苏普拉|牛魔王|jza80|(^|[^a-z0-9])a[ -]?[89]0([^0-9]|$)'],
+  ['GT-R', 'gt[ -]?r|skyline|斯凯莱茵|(^|[^a-z0-9])r3[2345]([^a-z0-9]|$)'],
+  ['86/BRZ', 'gt[ -]?86|gr[ -]?86|brz|zn[68]|(^|[^a-z0-9])86([^a-z0-9]|$)'],
+  ['Silvia', 'silvia|silva|西尔维娅|sil[ -]?80|sileighty|onevia|180[ -]?sx|240[ -]?sx|尼桑 ?180([^0-9]|$)|(^|[^a-z0-9])s1[345]([^a-z0-9]|$)'],
+  ['RX-7', 'rx[ -]?7|fd3s|fc3s'], ['RX-8', 'rx[ -]?8'],
+  ['Fairlady Z', 'fairlady|350[ -]?z|370[ -]?z|400[ -]?z|rz34|(^|[^a-z0-9])z3[234]([^a-z0-9]|$)'],
+  ['BMW', 'bmw|宝马|(^|[^a-z0-9])m[234]([ -]?gt[34])?([^a-z0-9]|$)|(^|[^a-z0-9])[ef]9[0-2]([^0-9]|$)|f8[0-3]'],
+  ['Mercedes-AMG', 'amg'],
+  ['Lancer Evo', 'lancer|evolution|(^|[^a-z])evo([^a-z]|$)|蓝瑟'], ['Impreza', 'impreza|wrx|翼豹'], ['NSX', 'nsx'], ['MX-5', 'mx[ -]?5|miata|马自达小跑'], ['S2000', 's[ -]?2000'], ['Civic', 'civic|思域']];
+// AE86 is checked first so "AE86" isn't caught by the 86/BRZ rule.
+const MODEL_RULES_ORDERED = [['AE86', 'ae[ -]?86|豆腐店|trueno|levin'], ...MODEL_RULES];
+const MODEL_NAMES = ['Silvia', 'Supra', 'GT-R', '86/BRZ', 'RX-7', 'RX-8', 'Fairlady Z', 'AE86', 'BMW', 'Mercedes-AMG', 'Lancer Evo', 'Impreza', 'NSX', 'MX-5', 'S2000', 'Civic', '其他'];
+function inferModel(name) { for (const [m, re] of MODEL_RULES_ORDERED) if (new RegExp(re, 'i').test(name || '')) return m; return '其他'; }
 
 /* ---------- icons ---------- */
 const I = {

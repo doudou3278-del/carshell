@@ -1,0 +1,32 @@
+-- 车型重新归类（2026-12-15）：名称里写着 Supra/A80/A90/S13/180/RX8/宝马/AMG 等却被放在「其他」的车壳
+update public.cs_cars set model = case id
+  when '025756256ad81ed3017b5e90108ae43f' then 'BMW'
+  when '57021a946ad3498900fa029d428c24c0' then 'Mercedes-AMG'
+  when '6d9d34d06ad22759007b49f50f34beb0' then 'Silvia'
+  when '6d9d34d06ad213db007a35b610bfa58b' then 'BMW'
+  when '025756256ad21341011092b55e877e56' then 'Mercedes-AMG'
+  when '6d9d34d06ad14c8f006e92c70dff7ab5' then 'Supra'
+  when 'c31d1f8a6ab6324600f814ac5e6459e9' then 'Mercedes-AMG'
+  when '0fb91b1d6aa268ee036e2b532af98d28' then 'Supra'
+  when 'd32b92d06a9c3e840139b81327ba9cf4' then 'BMW'
+  when '2612439e6a9a3fac01d78faf5a137116' then 'Supra'
+  when 'd32b92d06a9a3ec1011e09e3042b6b1d' then 'Supra'
+  when '37138adf6a9a3dd70144792677c7ada6' then 'Supra'
+  when '0fb91b1d6a9a3d4e0204f42a2afdff40' then 'Supra'
+  when '0fb91b1d6a9a3bbf02048fa644aaed73' then 'Supra'
+  when '37138adf6a91558d00b147f924d8b574' then 'RX-8'
+  when '37138adf6a914f5900b0fe8b06fc97c1' then 'Supra'
+  when '37138adf6a914d4200b0a7556d2c0b67' then 'BMW'
+  when '0fb91b1d6a91139401193bac6bf6c0bc' then 'Supra'
+  when '2612439e6a910d2700f46c65410f15d9' then 'Supra'
+  when 'd32b92d06a90f945009286d464ae7fe0' then 'Silvia'
+  when 'd32b92d06a90f1c00091ac42369691f5' then 'Supra'
+  when '37138adf6a90f12400a9b02f450f1e92' then 'Supra'
+  when '0fb91b1d6a90ef5a01142a1b6dd1d724' then 'BMW'
+  when '0fb91b1d6a90ee92011415c57e5e3975' then 'Silvia'
+  when '2eaf35456a858d940092e4ff79211155' then 'Mercedes-AMG'
+  when '253558636a856a0300a794286ef267fa' then 'RX-8'
+  when 'afa272806a83239f006452ed2e89fae6' then 'Fairlady Z'
+end
+where model = '其他' and id in ('025756256ad81ed3017b5e90108ae43f','57021a946ad3498900fa029d428c24c0','6d9d34d06ad22759007b49f50f34beb0','6d9d34d06ad213db007a35b610bfa58b','025756256ad21341011092b55e877e56','6d9d34d06ad14c8f006e92c70dff7ab5','c31d1f8a6ab6324600f814ac5e6459e9','0fb91b1d6aa268ee036e2b532af98d28','d32b92d06a9c3e840139b81327ba9cf4','2612439e6a9a3fac01d78faf5a137116','d32b92d06a9a3ec1011e09e3042b6b1d','37138adf6a9a3dd70144792677c7ada6','0fb91b1d6a9a3d4e0204f42a2afdff40','0fb91b1d6a9a3bbf02048fa644aaed73','37138adf6a91558d00b147f924d8b574','37138adf6a914f5900b0fe8b06fc97c1','37138adf6a914d4200b0a7556d2c0b67','0fb91b1d6a91139401193bac6bf6c0bc','2612439e6a910d2700f46c65410f15d9','d32b92d06a90f945009286d464ae7fe0','d32b92d06a90f1c00091ac42369691f5','37138adf6a90f12400a9b02f450f1e92','0fb91b1d6a90ef5a01142a1b6dd1d724','0fb91b1d6a90ee92011415c57e5e3975','2eaf35456a858d940092e4ff79211155','253558636a856a0300a794286ef267fa','afa272806a83239f006452ed2e89fae6');
+select model, count(*) from public.cs_cars group by model order by 2 desc;
