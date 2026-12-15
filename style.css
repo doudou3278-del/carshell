@@ -900,3 +900,11 @@ img{-webkit-user-drag:none}
 .card-tags{right:56px;flex-wrap:wrap}
 .card-tags .pill{white-space:nowrap}
 #saleBox:not([hidden]){display:flex;flex-direction:column;gap:16px;margin-top:18px}
+.sale-cta{display:flex;align-items:center;gap:18px;padding:24px 26px;border-radius:var(--r);background:linear-gradient(135deg,rgba(255,230,15,.12),rgba(255,230,15,.02) 60%),var(--card);border:1px solid rgba(255,230,15,.25);transition:transform .25s var(--spring),border-color .2s}
+.sale-cta:hover{border-color:rgba(255,230,15,.55)}
+.sale-cta:active{transform:scale(.98)}
+.sale-cta>div{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0}
+.sale-cta b{font-size:19px}
+.sale-cta>div span{font-size:14px;color:var(--muted)}
+.sale-cta i svg{width:22px;height:22px;fill:none;stroke:#ffe60f;stroke-width:2}
+.sale-cta .pill{flex:none}

@@ -205,7 +205,9 @@ function home() {
       </div>
     </a>
   </div></section>
-  ${onSale.length ? shelf('s-sale', '在售专区。', '车友在闲鱼出售的车壳，尺寸实测，一键跳转闲鱼。', onSale.map(card).join(''), '#/sale') : ''}
+  ${onSale.length ? shelf('s-sale', '在售专区。', '车友在闲鱼出售的车壳，尺寸实测，一键跳转闲鱼。', onSale.map(card).join(''), '#/sale')
+    : `<section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>在售专区。</h2><p>车友在闲鱼出售的车壳，尺寸实测，一键跳转闲鱼。</p></div></div>
+      <a class="sale-cta" href="#/sale"><span class="pill sale-pill">在售</span><div><b>有壳想出？挂到这里。</b><span>投稿时打开「在售」贴上闲鱼链接，或在自己车壳的详情页点「设为在售」。</span></div><i>${I.arrow}</i></a></div></section>`}
   ${shelf('s-latest', '最近收录。', '车友刚刚量完的新壳。', latest.map(card).join(''), '#/library')}
   ${shelf('s-models', '按车型找。', '从 Silvia 到 Supra，按车系浏览。', modelTiles)}
   ${shelf('s-pop', '最多浏览。', '大家都在看的热门车壳。', popular.map(card).join(''), '#/library?sort=views')}
