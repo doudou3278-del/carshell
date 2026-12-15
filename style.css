@@ -864,3 +864,39 @@ img{-webkit-user-drag:none}
   .card-img img.loading{filter:none;transform:none}
   ::view-transition-old(root),::view-transition-new(root){animation:none}
 }
+
+/* ---------- 在售 / 闲鱼 ---------- */
+.pill.sale-pill{background:#ffe60f;color:#111;backdrop-filter:none}
+.card-tags .pill.sale-pill{font-weight:700}
+.chip.chip-sale.on{background:#ffe60f;color:#111}
+.sale-panel{display:grid;grid-template-columns:1fr auto;align-items:center;gap:18px 24px;margin:-12px 0 36px;padding:24px 26px;border-radius:var(--r);background:linear-gradient(135deg,rgba(255,230,15,.13),rgba(255,230,15,.03) 60%),var(--card);border:1px solid rgba(255,230,15,.28)}
+.sale-info{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0}
+.sale-info p{flex-basis:100%;font-size:14px;line-height:1.5}
+.sale-price{font-size:clamp(30px,4.4vw,40px);font-weight:700;letter-spacing:-.03em;line-height:1;color:#ffe60f;font-variant-numeric:tabular-nums}
+.sale-price small{font-size:.55em;margin-right:2px}
+.sale-price.nop{font-size:20px;color:var(--text)}
+.sale-btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.btn.xianyu{background:#ffe60f;color:#111;font-weight:700;height:52px;padding:0 28px;font-size:18px;gap:8px}
+.btn.xianyu svg{width:22px;height:22px;fill:none;stroke:#111;stroke-width:2;stroke-linejoin:round}
+.btn.xianyu:hover{background:#fff04d}
+.btn.xianyu:active{transform:scale(.96)}
+.sale-btns .btn.secondary{height:52px}
+.sale-tip{grid-column:1/-1;font-size:13px;color:var(--warn);background:rgba(255,198,109,.08);border-radius:12px;padding:10px 14px}
+.sale-manage{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--line)}
+.sale-own{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:-12px 0 36px;padding:18px 22px;border-radius:var(--r);background:var(--card);border:1px dashed var(--line2)}
+.sale-own>div{display:flex;flex-direction:column;gap:4px;font-size:15px}
+.sale-own .muted{font-size:13px}
+.sale-card .f{gap:6px}
+#saleHint{font-size:12px;word-break:break-all}
+#saleHint.ok{color:var(--accent)}
+.sale-foot{font-size:13px;text-align:center;margin:36px auto 0;max-width:560px}
+.lib-head-row .btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
+@media (max-width:700px){
+  .sale-panel{grid-template-columns:1fr;padding:20px}
+  .sale-btns{justify-content:stretch}
+  .btn.xianyu{flex:1}
+  .sale-own{flex-direction:column;align-items:stretch}
+}
+.card-tags{right:56px;flex-wrap:wrap}
+.card-tags .pill{white-space:nowrap}
+#saleBox:not([hidden]){display:flex;flex-direction:column;gap:16px;margin-top:18px}
