@@ -4,7 +4,7 @@
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Hiragino Sans GB","Helvetica Neue","Microsoft YaHei",sans-serif;
   --mono:"SF Mono",ui-monospace,Menlo,monospace;
   --ease:cubic-bezier(.32,.72,0,1);--spring:cubic-bezier(.34,1.56,.64,1);
-  --r:22px;--pad:max(22px,env(safe-area-inset-left));--max:1180px;
+  --navh:52px;--r:22px;--pad:max(22px,env(safe-area-inset-left));--max:1180px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{background:var(--bg);scroll-behavior:smooth;-webkit-text-size-adjust:100%}
@@ -23,7 +23,7 @@ svg{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-l
 .mono{font-family:var(--mono)}
 
 /* ---------- nav ---------- */
-.nav{position:sticky;top:0;z-index:50;height:52px;background:rgba(0,0,0,.72);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid transparent;transition:border-color .3s}
+.nav{position:sticky;top:0;z-index:50;height:var(--navh);background:rgba(0,0,0,.72);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid transparent;transition:border-color .3s}
 .nav.scrolled{border-bottom-color:var(--line)}
 .nav-inner{max-width:var(--max);margin:0 auto;height:100%;display:flex;align-items:center;gap:28px;padding:0 var(--pad)}
 .brand{display:flex;align-items:baseline;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
@@ -149,7 +149,7 @@ svg{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-l
 .lib-head{padding-top:64px;padding-bottom:10px}
 .lib-head h1{font-size:clamp(40px,7vw,72px);font-weight:700;letter-spacing:-.045em;line-height:1.02}
 .lib-head p{color:var(--muted);font-size:clamp(17px,2vw,21px);margin-top:10px}
-.toolbar{position:sticky;top:52px;z-index:20;background:rgba(0,0,0,.78);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);padding:14px 0 12px;margin:20px 0 10px;border-bottom:1px solid var(--line)}
+.toolbar{position:sticky;top:var(--navh);z-index:20;background:rgba(0,0,0,.78);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);padding:14px 0 12px;margin:20px 0 10px;border-bottom:1px solid var(--line)}
 .toolbar-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .search{flex:1;min-width:220px;display:flex;align-items:center;gap:10px;height:40px;padding:0 14px;border-radius:12px;background:var(--card2);color:var(--muted);transition:box-shadow .2s}
 .search:focus-within{box-shadow:0 0 0 2px rgba(0,255,102,.5)}
@@ -245,7 +245,7 @@ svg{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-l
 .related{margin-top:16px}
 
 /* ---------- rank ---------- */
-.podium{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:18px;align-items:end;margin:40px 0 50px}
+.podium{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:end;margin:40px 0 50px}
 .podium .card{transform-origin:bottom}
 .podium .p1{order:2}.podium .p2{order:1}.podium .p3{order:3}
 .medal{position:absolute;top:12px;left:12px;z-index:2;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:17px;color:#000}
@@ -742,7 +742,9 @@ svg.ig-ico{stroke:currentColor;stroke-width:2;fill:none}
 .ig-arrow::after{content:"";position:absolute;left:50%;bottom:-2px;width:12px;height:12px;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:translateX(-50%) rotate(45deg)}
 .install-guide.show .ig-arrow{opacity:1}
 @keyframes igBob{50%{transform:translateY(8px)}}
-@media (display-mode: standalone){.nav{height:calc(52px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top)}}
+/* Installed app: clear the status bar, plus extra room on touch screens so the links sit below iPadOS's top-edge gesture area. */
+@media (display-mode: standalone){:root{--navh:calc(52px + env(safe-area-inset-top))}.nav{padding-top:env(safe-area-inset-top)}}
+@media (display-mode: standalone) and (any-pointer:coarse){:root{--navh:calc(64px + env(safe-area-inset-top))}.nav{padding-top:calc(env(safe-area-inset-top) + 12px)}}
 .nav-install{width:auto;padding:0 12px 0 9px;gap:5px;display:flex;align-items:center;border-radius:999px;border:1px solid rgba(0,255,102,.35);color:var(--accent);font-size:13px;font-weight:600;height:30px;margin-right:6px}
 .nav-install[hidden]{display:none}
 .nav-install svg{width:15px;height:15px;stroke:currentColor;stroke-width:2.2;fill:none}
@@ -963,12 +965,12 @@ input.b-scale.signed::-moz-range-progress{background:transparent}
 input.b-scale::-moz-range-thumb{width:3px;height:22px;border-radius:1px;background:var(--accent);border:0}
 .bsheet-reset{display:block;width:100%;padding:13px;border-top:1px solid var(--hair);font-size:14px;color:var(--muted);transition:color .15s,background .15s}
 .bsheet-reset:hover{color:var(--text);background:#1a1c1e}
-.board-wrap{position:sticky;top:76px}
+.board-wrap{position:sticky;top:calc(var(--navh) + 24px)}
 .bench .board-card{border-radius:16px;border-color:var(--hair);min-height:calc(100vh - 110px);max-height:900px}
 .bench .board-card canvas{min-height:calc(100vh - 110px);max-height:900px}
 @media (max-width:900px){
   .bench{grid-template-columns:1fr;gap:0}
-  .board-wrap{order:-1;position:sticky;top:52px;z-index:5;background:var(--bg);padding:8px 0 10px;margin:0 calc(-1 * var(--pad))}
+  .board-wrap{order:-1;position:sticky;top:var(--navh);z-index:5;background:var(--bg);padding:8px 0 10px;margin:0 calc(-1 * var(--pad))}
   .bench .board-card{min-height:0;height:44vh;border-radius:0;border-left:0;border-right:0}
   .bench .board-card canvas{min-height:0;height:44vh}
   .bsheet{margin-top:6px}
@@ -983,7 +985,7 @@ input.b-scale::-moz-range-thumb{width:3px;height:22px;border-radius:1px;backgrou
 .fix-act{background:#0f1011;border:1px solid #2a2c2f;border-radius:10px}
 .fix-act:hover{background:#1a1c1e}
 .bench .board-card:fullscreen,.bench .board-card:fullscreen canvas{max-height:none;height:100vh;border-radius:0}
-@media (max-width:900px){.bench .b-row,.bench .bsheet-cell,.bench .pick-car{scroll-margin-top:calc(52px + 44vh + 30px);scroll-margin-bottom:90px}}
+@media (max-width:900px){.bench .b-row,.bench .bsheet-cell,.bench .pick-car{scroll-margin-top:calc(var(--navh) + 44vh + 30px);scroll-margin-bottom:90px}}
 
 /* ---------- AKM + 后驱调校：同一套调车表面板 ---------- */
 .akm-bench{margin-top:20px}
@@ -1064,3 +1066,8 @@ details.fine p{margin:10px 0;line-height:1.7;max-width:60em}
 .sale-tabs a.on::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;border-radius:2px;background:#ffe60f}
 .sale-tabs a.on[href*=commission]::after{background:#7cc4ff}
 .sale-tabs a:hover{color:var(--text)}
+
+/* iPad fixes */
+.podium>div{min-width:0}
+.podium .card-tags{left:58px}
+@media (any-pointer:coarse){.nav-links a{padding:12px 2px}.nav-links{gap:clamp(14px,2vw,26px)}}
