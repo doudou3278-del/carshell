@@ -864,7 +864,7 @@ function openDetail(id) {
         </div>
       </div>
       <div class="d-section" id="commentsBox"><h3>车友评论 <span class="muted" id="cmCount" style="font-size:17px;font-weight:500"></span></h3>
-        ${sb ? `<form class="composer" id="composer"><input id="cmNick" maxlength="20" placeholder="昵称" value="${esc(nickname)}" aria-label="昵称" required><div class="composer-row"><textarea id="cmText" maxlength="300" rows="1" placeholder="说点什么…" aria-label="评论内容" required></textarea><button class="btn primary small" type="submit">发送</button></div></form>` : ''}
+        ${!sb ? '' : !loggedIn() ? loginGate('登录后就能评论') : `<form class="composer" id="composer"><p class="composer-as">以 <b>${esc(myName())}</b> 的身份评论</p><div class="composer-row"><textarea id="cmText" maxlength="300" rows="1" placeholder="说点什么…" aria-label="评论内容" required></textarea><button class="btn primary small" type="submit">发送</button></div></form>`}
         <div class="comments" id="cmList"></div></div>
       ${related.length ? `<div class="d-section sim-section"><div class="sim-head"><h3>相似车壳推荐</h3><div class="shelf-btns"><button class="round" data-shelf="simShelf" data-dir="-1" aria-label="向左">${I.left}</button><button class="round" data-shelf="simShelf" data-dir="1" aria-label="向右">${I.arrow}</button></div></div><p class="muted sim-sub">${c.wb ? '按轴距、轮距和车型匹配，尺寸越接近越靠前，换壳基本不用改底盘。' : '这款车壳缺少尺寸数据，按同车型和热度推荐。'}</p><div class="shelf related sim-shelf" id="simShelf" style="padding-left:0;margin-left:0">${related.map(r => simCard(c, r)).join('')}</div></div>` : ''}
     </div>`;
@@ -1112,6 +1112,9 @@ async function loadComments(id) {
   window.DOU_I18N?.protect(data.flatMap(r => [r.content, r.nickname]));
   renderComments(id, data.map(r => ({ uid: r.id, car: r.car_id, text: r.content, by: r.nickname, avatar: r.avatar, admin: r.is_admin, time: Date.parse(r.created_at) })));
 }
+const myName = () => profile?.nickname || nickname || '车友';
+const loginGate = msg => `<div class="login-gate"><p>${msg}</p><div class="gate-btns"><button type="button" class="btn primary small" data-gate="signup">注册</button><button type="button" class="btn secondary small" data-gate="login">登录</button></div></div>`;
+document.addEventListener('click', e => { const b = e.target.closest('[data-gate]'); if (b) authDialog(b.dataset.gate, { stay: true }); });
 function bindComposer(id) {
   const f = $('#composer'); if (!f) return;
   const ta = $('#cmText');
@@ -1119,14 +1122,13 @@ function bindComposer(id) {
   f.addEventListener('submit', async e => {
     e.preventDefault();
     if (!remote) return toast('评论服务暂时不可用');
-    const nick = $('#cmNick').value.trim(), text = ta.value.trim();
-    if (!nick) return $('#cmNick').focus();
+    const text = ta.value.trim();
+    if (!loggedIn()) return authDialog('login', { stay: true });
     if (!text) return ta.focus();
     const btn = $('button[type=submit]', f); btn.disabled = true;
-    const { data, error } = await sb.rpc('cs_add_comment', { p_car: id, p_content: text, p_nickname: nick, p_token: TOKEN });
+    const { data, error } = await sb.rpc('cs_add_comment', { p_car: id, p_content: text, p_nickname: myName(), p_token: TOKEN });
     btn.disabled = false;
     if (error) return toast(error.message || '发送失败');
-    nickname = nick; store.set('nick', nick);
     myComments.add(data.id); store.set('myComments', [...myComments]);
     ta.value = ''; ta.style.height = 'auto';
     toast('评论已发布');
@@ -1484,14 +1486,14 @@ function authDialog(mode = 'signup', opts = {}) {
           el.dataset.email = email;
           return draw('login', `<span class="ok">验证邮件已发到 ${esc(email)}（可能在垃圾箱）。点邮件里的链接后就自动登录了，也可以验证后回来这里登录。</span>`);
         }
-        const d = await finishAccountLogin(nick); close(); afterAccountLogin(d); return;
+        const d = await finishAccountLogin(nick); close(); afterAccountLogin(d, { stay: opts.stay }); return;
       }
       const { error } = await sb.auth.signInWithPassword({ email, password: pass });
       if (error) throw error;
       const d = await finishAccountLogin();
       close();
       if (opts.admin) { const { data: { session } } = await sb.auth.getSession(); await checkAdmin(session); toast(isAdmin ? '已进入管理模式' : '已登录（这个账号不是管理员）'); currentPage = null; loadRemote(); if (sheetOpen) loadComments(route().arg); }
-      else afterAccountLogin(d);
+      else afterAccountLogin(d, { stay: opts.stay });
     } catch (ex) { fail(authErr(ex)); }
     finally { authBusy = false; }
   }
@@ -1551,6 +1553,7 @@ async function upload(blob) {
 }
 function submitPage() {
   if (!sb) { app.innerHTML = `<section class="wrap lib-head page-enter"><h1>投稿</h1><p>投稿服务暂时不可用，请稍后再试。</p></section>`; return; }
+  if (!loggedIn()) { app.innerHTML = `<section class="wrap lib-head page-enter"><h1>投稿车壳</h1><p>投稿需要先注册或登录，换手机、换电脑都能管理自己的车壳。</p></section><section class="wrap">${loginGate('注册只要邮箱和密码，一分钟就好')}</section>`; return; }
   const files = { cover: null, finished: null, scan: null, parts: [] };
   const numField = (k, l, ph, req) => `<label class="f"><span>${l}${req ? ' <i>*</i>' : ''}</span><div class="unit"><input id="f-${k}" inputmode="decimal" placeholder="${ph}" ${req ? 'required' : ''}><em>mm</em></div></label>`;
   app.innerHTML = `
@@ -1590,11 +1593,10 @@ function submitPage() {
     </div>
     <div class="form-card">
       <label class="f"><span>备注</span><textarea id="f-note" maxlength="200" rows="2" placeholder="涂装、改装、注意事项（选填）"></textarea></label>
-      <label class="f"><span>你的昵称 <i>*</i></span><input id="f-by" maxlength="20" value="${esc(nickname)}" placeholder="车友昵称" required></label>
     </div>
     <p class="form-err" id="formErr" role="alert"></p>
     <button class="btn primary submit-btn" type="submit" id="submitBtn">发布车壳</button>
-    <p class="muted" style="font-size:13px;text-align:center;margin-top:12px">发布后立即上架。用同一台设备可以删除自己的投稿。</p>
+    <p class="muted" style="font-size:13px;text-align:center;margin-top:12px">发布后立即上架，署名是 ${esc(myName())}，可以在「我的」里改昵称。</p>
   </form></section>`;
   const preview = (drop, file) => { const u = URL.createObjectURL(file); drop.classList.add('has'); drop.querySelector('.drop-empty').innerHTML = `<img src="${u}" alt=""><span class="drop-change">更换</span>`; };
   const bindDrop = (dropId, inputId, key) => {
@@ -1634,7 +1636,6 @@ function submitPage() {
     const forSale = $('#f-sale').checked, saleUrl = forSale ? pickSaleUrl(v('saleurl')) : '', price = v('price');
     if (forSale && !saleUrl) return fail('没找到闲鱼链接，请在闲鱼商品页点「分享 → 复制链接」再粘贴', $('#f-saleurl'));
     if (forSale && price && !(parseFloat(price) >= 0 && parseFloat(price) <= 99999)) return fail('价格需要是 0–99999 的数字', $('#f-price'));
-    if (!v('by')) return fail('请填写你的昵称', $('#f-by'));
     err.textContent = ''; btn.disabled = true;
     const total = 2 + (files.finished ? 1 : 0) + ($('#f-wide').checked && files.scan ? 1 : 0) + files.parts.length; let done = 0;
     const step = () => { btn.textContent = `正在上传图片 ${++done}/${total}…`; };
@@ -1647,10 +1648,10 @@ function submitPage() {
       const scan = $('#f-wide').checked && files.scan ? await one(files.scan) : '';
       const parts = []; for (const f of files.parts) parts.push(await one(f));
       btn.textContent = '正在发布…';
-      const payload = { name: v('name'), brand, model: $('#f-model').value, wb: v('wb'), ft: v('ft'), rt: v('rt'), len: v('len'), wide: $('#f-wide').checked, wideLink: v('link'), note: v('note'), by: v('by'), forSale, saleUrl, saleKind, salePrice: forSale && price ? +parseFloat(price).toFixed(2) : '', cover, thumb, ratio: +(big.w / big.h).toFixed(3), finished, scan, parts };
+      const payload = { name: v('name'), brand, model: $('#f-model').value, wb: v('wb'), ft: v('ft'), rt: v('rt'), len: v('len'), wide: $('#f-wide').checked, wideLink: v('link'), note: v('note'), by: myName(), forSale, saleUrl, saleKind, salePrice: forSale && price ? +parseFloat(price).toFixed(2) : '', cover, thumb, ratio: +(big.w / big.h).toFixed(3), finished, scan, parts };
       const { data: id, error } = await sb.rpc('cs_add_car', { p: payload, p_token: TOKEN });
       if (error) throw new Error(error.message);
-      nickname = v('by'); store.set('nick', nickname); myCars.add(id);
+      myCars.add(id);
       const { data: row } = await sb.from('cs_cars').select(COLS).eq('id', id).single();
       if (row) { const c = fromRow(row); CARS.unshift(c); BY_ID.set(c.id, c); }
       toast('发布成功，谢谢分享！');

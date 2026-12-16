@@ -1071,3 +1071,10 @@ details.fine p{margin:10px 0;line-height:1.7;max-width:60em}
 .podium>div{min-width:0}
 .podium .card-tags{left:58px}
 @media (any-pointer:coarse){.nav-links a{padding:12px 2px}.nav-links{gap:clamp(14px,2vw,26px)}}
+/* Sign-in required for comments and submissions */
+.composer-as{font-size:13px;color:var(--muted);margin:0 2px}
+.composer-as b{color:var(--text);font-weight:600}
+.login-gate{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:var(--card);border-radius:18px;padding:16px 18px;margin-bottom:20px}
+.login-gate p{margin:0;font-size:15px;color:var(--text)}
+.gate-btns{display:flex;gap:8px}
+.gate-btns .btn{height:40px;padding:0 18px}
