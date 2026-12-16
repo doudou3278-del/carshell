@@ -1450,7 +1450,7 @@ function authDialog(mode = 'signup', opts = {}) {
       <h2>${title}</h2><p class="muted auth-tip">${tip}</p>
       <input type="email" id="aEmail" placeholder="邮箱（QQ 邮箱、163 都可以）" autocomplete="${m === 'signup' ? 'email' : 'username'}" inputmode="email" required value="${esc(el.dataset.email || '')}">
       ${m !== 'forgot' ? `<div class="pw-field"><input type="password" id="aPass" placeholder="${m === 'signup' ? '设置密码（至少 6 位）' : '密码'}" autocomplete="${m === 'signup' ? 'new-password' : 'current-password'}" minlength="6" required><button type="button" class="pw-eye" id="aEye" aria-label="显示密码">显示</button></div>` : ''}
-      ${m === 'signup' ? `<input id="aNick" maxlength="20" placeholder="昵称（评论和投稿时显示）" value="${esc(profile?.nickname || nickname || '')}">` : ''}
+      ${m === 'signup' ? `<input id="aNick" maxlength="20" placeholder="昵称（投稿和评论时显示，之后可在「我的」里改）" required value="${esc(profile?.nickname || nickname || '')}">` : ''}
       <p class="login-err" id="aErr">${msg}</p>
       <button class="btn primary" type="submit" id="aGo">${m === 'signup' ? (opts.bind ? '绑定' : '注册') : m === 'login' ? '登录' : '发送重置邮件'}</button>
       <div class="auth-links">${m === 'login' ? '<button type="button" class="link-btn" data-m="forgot">忘记密码？</button>' : m === 'forgot' ? '<button type="button" class="link-btn" data-m="login">返回登录</button>' : opts.bind ? '<button type="button" class="link-btn" data-m="login">已有邮箱账号？登录</button>' : '<span></span>'}<button type="button" class="link-btn" id="aCancel">取消</button></div>
@@ -1461,13 +1461,14 @@ function authDialog(mode = 'signup', opts = {}) {
     setTimeout(() => ($('#aEmail', el).value ? ($('#aPass', el) || $('#aEmail', el)) : $('#aEmail', el)).focus(), 50);
     $('form', el).onsubmit = submit;
   };
-  const fail = m => { $('#aErr', el).textContent = m; const b = $('#aGo', el); b.disabled = false; b.textContent = b.dataset.t; };
+  const fail = m => { $('#aErr', el).textContent = m; const b = $('#aGo', el); b.disabled = false; if (b.dataset.t) b.textContent = b.dataset.t; };
   async function submit(e) {
     e.preventDefault();
     const email = $('#aEmail', el).value.trim().toLowerCase(), pass = $('#aPass', el)?.value || '';
     const nick = $('#aNick', el)?.value.trim() || '';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('邮箱格式不对');
     if (mode !== 'forgot' && pass.length < 6) return fail('密码至少 6 位');
+    if (mode === 'signup' && !opts.bind && !nick) { $('#aNick', el).focus(); return fail('请填写昵称'); }
     const btn = $('#aGo', el); btn.dataset.t = btn.textContent; btn.disabled = true; btn.textContent = '请稍候…';
     authBusy = true;
     try {
@@ -1486,7 +1487,9 @@ function authDialog(mode = 'signup', opts = {}) {
           el.dataset.email = email;
           return draw('login', `<span class="ok">验证邮件已发到 ${esc(email)}（可能在垃圾箱）。点邮件里的链接后就自动登录了，也可以验证后回来这里登录。</span>`);
         }
-        const d = await finishAccountLogin(nick); close(); afterAccountLogin(d, { stay: opts.stay }); return;
+        const d = await finishAccountLogin(nick);
+        if (nick && d.nickname !== nick && await saveProfile(nick, d.avatar)) d.nickname = nick; // device already had a profile: use the name typed at signup
+        close(); afterAccountLogin(d, { stay: opts.stay }); return;
       }
       const { error } = await sb.auth.signInWithPassword({ email, password: pass });
       if (error) throw error;
