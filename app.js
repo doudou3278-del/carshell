@@ -1815,7 +1815,10 @@ function renderPage(name) {
   heroCleanup?.();
   const fn = PAGES[name] || home;
   const go = () => { fn(); currentPage = location.hash || '#/'; if (route().name === 'car') currentPage = lastPage; reveal(); renderDock(); updateNav(name); };
-  if (document.startViewTransition && !reduceMotion && currentPage) document.startViewTransition(go); else go();
+  if (document.startViewTransition && !reduceMotion && currentPage) {
+    // A second navigation during the animation skips the first one; that's expected, so don't log it as an error.
+    const vt = document.startViewTransition(go); [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => p && p.catch(() => {}));
+  } else go();
   if (route().name !== 'car') scrollTo({ top: 0, behavior: 'instant' });
 }
 function updateNav(name) { $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === name)); moveNavInd(); }
