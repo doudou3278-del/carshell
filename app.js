@@ -29,7 +29,7 @@ let wxLogged = store.get('wx', false);
 let acct = store.get('acct', null); // {email} when signed in with an email account
 const loggedIn = () => wxLogged || !!acct;
 if (profile?.nickname && !nickname) nickname = profile.nickname;
-const COLS = 'id,name,brand,model,scale,wide,wide_link,len,wb,ft,rt,cover,thumb,ratio,finished,scan,parts,note,by_name,by_id,avatar,views,base_likes,like_count,week,week_key,created_ms,status,for_sale,sale_url,sale_price,sale_ms';
+const COLS = 'id,name,brand,model,scale,wide,wide_link,len,wb,ft,rt,cover,thumb,ratio,finished,scan,parts,note,by_name,by_id,avatar,views,base_likes,like_count,week,week_key,created_ms,status,for_sale,sale_url,sale_price,sale_ms,sale_kind';
 const BRANDS = ['田宫', '青岛社', '长谷川', '富士美', '京商', '其他'];
 const MODEL_RULES = [
   ['Supra', 'supra|supar|苏普拉|牛魔王|jza80|(^|[^a-z0-9])a[ -]?[89]0([^0-9]|$)'],
@@ -77,7 +77,12 @@ function pickSaleUrl(text) {
   const all = String(text || '').match(/https?:\/\/[^\s"'<>，。、！）】]+/gi) || [];
   return all.find(u => SALE_RE.test(u)) || '';
 }
-const saleCars = () => CARS.filter(c => c.forSale);
+const saleCars = kind => CARS.filter(c => c.forSale && (!kind || (c.saleKind || 'sale') === kind));
+// 在售 = selling this shell; 代工展示 = a build shown to take commissions. Same Xianyu link + optional price, different wording.
+const KIND = {
+  sale: { tag: '在售', pill: 'sale-pill', priceNone: '价格见闲鱼', line: '在闲鱼出售这款车壳', btn: '去闲鱼购买', edit: '修改在售信息', off: '已售出 / 下架', offAsk: '确定下架吗？详情页的闲鱼按钮会消失。', done: '已设为在售', priceLabel: '价格' },
+  commission: { tag: '代工展示', pill: 'job-pill', priceNone: '代工价见闲鱼', line: '接这款车壳的代工，这台是 TA 做的展示作品', btn: '去闲鱼找 TA 代工', edit: '修改代工信息', off: '不接了 / 下架', offAsk: '确定下架吗？详情页的代工按钮会消失。', done: '已挂到代工专区', priceLabel: '代工参考价' } };
+const kindOf = c => KIND[c.saleKind] || KIND.sale;
 const brands = () => count(CARS, 'brand');
 const models = () => count(CARS, 'model');
 function count(list, key) {
@@ -107,7 +112,7 @@ const sub = c => { const s = [c.brand, c.model].filter(v => v !== '其他'); ret
 function card(c, i = 0) {
   return `<article class="card" data-car="${esc(c.id)}" style="--i:${Math.min(i, 16)}" tabindex="0" aria-label="${esc(c.name)}">
     <div class="card-img">${img(c.thumb, c.name)}
-      <div class="card-tags">${c.forSale ? `<span class="pill sale-pill">在售${c.salePrice != null ? ' ¥' + fmtPrice(c.salePrice) : ''}</span>` : ''}${c.wide ? '<span class="pill glass">宽体</span>' : ''}${c.finished ? '<span class="pill glass">成品图</span>' : ''}</div>
+      <div class="card-tags">${c.forSale ? `<span class="pill ${kindOf(c).pill}">${kindOf(c).tag}${c.salePrice != null ? ' ¥' + fmtPrice(c.salePrice) : ''}</span>` : ''}${c.wide ? '<span class="pill glass">宽体</span>' : ''}${c.finished ? '<span class="pill glass">成品图</span>' : ''}</div>
       <button class="save-btn ${saved.has(c.id) ? 'on' : ''}" data-save="${esc(c.id)}" aria-label="${saved.has(c.id) ? '取消收藏' : '收藏'}">${I.bookmark}</button>
     </div>
     <div class="card-body">
@@ -215,9 +220,9 @@ function home() {
     </a>
   </div></section>
   ${shelf('s-latest', '最近收录', '车友刚量完传上来的。', latest.map(card).join(''), '#/library')}
-  ${onSale.length ? shelf('s-sale', '在售专区', '车友在闲鱼出售的车壳，尺寸实测，一键跳转闲鱼。', onSale.map(card).join(''), '#/sale')
-    : `<section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>在售专区</h2><p>车友在闲鱼出售的车壳，尺寸实测，一键跳转闲鱼。</p></div></div>
-      <a class="sale-cta" href="#/sale"><span class="pill sale-pill">在售</span><div><b>有壳想出？挂到这里。</b><span>投稿时打开「在售」贴上闲鱼链接，或在自己车壳的详情页点「设为在售」。</span></div><i>${I.arrow}</i></a></div></section>`}
+  ${onSale.length ? shelf('s-sale', '在售与代工', '车友在闲鱼出售的车壳和代工作品，一键跳转闲鱼。', onSale.map(card).join(''), '#/sale')
+    : `<section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>在售与代工</h2><p>车友在闲鱼出售的车壳和代工作品，一键跳转闲鱼。</p></div></div>
+      <a class="sale-cta" href="#/sale"><span class="pill sale-pill">在售</span><div><b>有壳想出，或者接代工？挂到这里。</b><span>投稿时打开「挂到闲鱼」贴上闲鱼链接，或在自己车壳的详情页点「挂到闲鱼」。</span></div><i>${I.arrow}</i></a></div></section>`}
   ${shelf('s-models', '按车型找', '从 Silvia 到 Supra，按车系浏览。', modelTiles)}
   <section class="wrap"><div class="cta-band reveal">
     <div><h2>平板放桌上，<br>就是调车台</h2><p>拿尺子校准一次，屏幕按真实毫米画出车轮和车壳轮眉。前束、外倾差多少，摆上去对着看就知道。</p><div class="cta-btns"><a class="btn primary" href="#/setup">打开调车板</a><a class="btn ghost" href="#/tools">调车工具与记录</a></div></div>
@@ -244,7 +249,7 @@ function parseQuery() {
 let lib = null;
 function library() {
   const q = parseQuery();
-  lib = { q: q.q || '', brand: q.brand || '全部', model: q.model || '全部', sort: q.sort || 'time', wide: q.wide === '1', sale: q.sale === '1', ranges: {}, showRanges: false };
+  lib = { q: q.q || '', brand: q.brand || '全部', model: q.model || '全部', sort: q.sort || 'time', wide: q.wide === '1', sale: q.sale === '1', job: q.job === '1', ranges: {}, showRanges: false };
   const brandList = [['全部', CARS.length], ...brands()];
   app.innerHTML = `
   <section class="wrap lib-head page-enter lib-head-row"><div><h1>车壳库</h1><p>${CARS.length} 款车壳，全部由车友实测。</p></div><a class="btn primary" href="#/submit">＋ 投稿</a></section>
@@ -254,7 +259,7 @@ function library() {
       <div class="seg" id="sortSeg" role="tablist"><i></i><button data-sort="time">最新</button><button data-sort="views">最热</button><button data-sort="likes">最多赞</button><button data-sort="wb">轴距</button></div>
       <button class="filter-btn" id="rangeBtn">${I.sliders} 尺寸</button>
     </div>
-    <div class="chips" id="brandChips">${brandList.map(([b, n]) => `<button class="chip" data-brand="${esc(b)}">${esc(b)}<small>${n}</small></button>`).join('')}<button class="chip" data-wide="1">宽体</button><button class="chip chip-sale" data-sale="1">在售</button></div>
+    <div class="chips" id="brandChips">${brandList.map(([b, n]) => `<button class="chip" data-brand="${esc(b)}">${esc(b)}<small>${n}</small></button>`).join('')}<button class="chip" data-wide="1">宽体</button><button class="chip chip-sale" data-sale="1">在售</button><button class="chip chip-job" data-job="1">代工</button></div>
     <div class="chips" id="modelChips">${[['全部', CARS.length], ...models()].map(([m]) => `<button class="chip" data-model="${esc(m)}">${m === '全部' ? '全部车型' : esc(m)}</button>`).join('')}</div>
     <div class="ranges" id="ranges" hidden>
       ${[['wb', '轴距'], ['ft', '前轮距'], ['rt', '后轮距']].map(([k, l]) => `<label>${l} (mm)<span class="pair"><input inputmode="decimal" data-range="${k}Min" placeholder="最小"><span class="muted">—</span><input inputmode="decimal" data-range="${k}Max" placeholder="最大"></span></label>`).join('')}
@@ -266,18 +271,18 @@ function library() {
   $('#sortSeg').addEventListener('click', e => { const b = e.target.closest('[data-sort]'); if (b) { lib.sort = b.dataset.sort; renderGrid(); } });
   $('#brandChips').addEventListener('click', e => {
     const b = e.target.closest('.chip'); if (!b) return;
-    if (b.dataset.wide) lib.wide = !lib.wide; else if (b.dataset.sale) lib.sale = !lib.sale; else lib.brand = b.dataset.brand;
+    if (b.dataset.wide) lib.wide = !lib.wide; else if (b.dataset.sale) lib.sale = !lib.sale; else if (b.dataset.job) lib.job = !lib.job; else lib.brand = b.dataset.brand;
     renderGrid();
   });
   $('#modelChips').addEventListener('click', e => { const b = e.target.closest('[data-model]'); if (b) { lib.model = b.dataset.model; renderGrid(); } });
   $('#rangeBtn').addEventListener('click', () => { lib.showRanges = !lib.showRanges; $('#ranges').hidden = !lib.showRanges; });
   $('#ranges').addEventListener('input', e => { const k = e.target.dataset.range; if (!k) return; const v = parseFloat(e.target.value); if (isFinite(v)) lib.ranges[k] = v; else delete lib.ranges[k]; renderGrid(); });
-  $('#clearAll').addEventListener('click', () => { Object.assign(lib, { q: '', brand: '全部', model: '全部', wide: false, sale: false, ranges: {} }); search.value = ''; $$('#ranges input').forEach(i => i.value = ''); renderGrid(); });
+  $('#clearAll').addEventListener('click', () => { Object.assign(lib, { q: '', brand: '全部', model: '全部', wide: false, sale: false, job: false, ranges: {} }); search.value = ''; $$('#ranges input').forEach(i => i.value = ''); renderGrid(); });
   renderGrid(true);
 }
 function filterCars(f) {
   const q = f.q.toLowerCase();
-  let list = CARS.filter(c => (f.brand === '全部' || c.brand === f.brand) && (f.model === '全部' || c.model === f.model) && (!f.wide || c.wide) && (!f.sale || c.forSale) &&
+  let list = CARS.filter(c => (f.brand === '全部' || c.brand === f.brand) && (f.model === '全部' || c.model === f.model) && (!f.wide || c.wide) && (!f.sale || (c.forSale && c.saleKind !== 'commission')) && (!f.job || (c.forSale && c.saleKind === 'commission')) &&
     (!q || [c.name, c.brand, c.model, c.by, c.note].join(' ').toLowerCase().includes(q)));
   for (const [k, v] of Object.entries(f.ranges)) {
     const key = k.slice(0, 2), max = k.endsWith('Max');
@@ -290,16 +295,16 @@ function renderGrid(first) {
   const list = filterCars(lib);
   $$('#sortSeg button').forEach(b => b.classList.toggle('on', b.dataset.sort === lib.sort));
   moveSeg($('#sortSeg'));
-  $$('#brandChips .chip').forEach(b => b.classList.toggle('on', b.dataset.wide ? lib.wide : b.dataset.sale ? lib.sale : b.dataset.brand === lib.brand));
+  $$('#brandChips .chip').forEach(b => b.classList.toggle('on', b.dataset.wide ? lib.wide : b.dataset.sale ? lib.sale : b.dataset.job ? lib.job : b.dataset.brand === lib.brand));
   $$('#modelChips .chip').forEach(b => b.classList.toggle('on', b.dataset.model === lib.model));
-  const active = lib.q || lib.brand !== '全部' || lib.model !== '全部' || lib.wide || lib.sale || Object.keys(lib.ranges).length;
+  const active = lib.q || lib.brand !== '全部' || lib.model !== '全部' || lib.wide || lib.sale || lib.job || Object.keys(lib.ranges).length;
   $('#rangeBtn').classList.toggle('on', Object.keys(lib.ranges).length > 0);
   $('#clearAll').hidden = !active;
   $('#resultCount').textContent = active ? `找到 ${list.length} 款` : `全部 ${list.length} 款`;
   $('#grid').innerHTML = list.length ? list.map(card).join('') : `<div class="empty" style="grid-column:1/-1"><b>没有找到匹配的车壳。</b>换个关键词，或者放宽尺寸范围试试。</div>`;
   const params = new URLSearchParams();
   if (lib.q) params.set('q', lib.q); if (lib.brand !== '全部') params.set('brand', lib.brand); if (lib.model !== '全部') params.set('model', lib.model);
-  if (lib.sort !== 'time') params.set('sort', lib.sort); if (lib.wide) params.set('wide', '1'); if (lib.sale) params.set('sale', '1');
+  if (lib.sort !== 'time') params.set('sort', lib.sort); if (lib.wide) params.set('wide', '1'); if (lib.sale) params.set('sale', '1'); if (lib.job) params.set('job', '1');
   const h = '#/library' + (params.toString() ? '?' + params : '');
   if (!first && location.hash !== h) { history.replaceState(null, '', h); lastPage = h; currentPage = h; }
 }
@@ -331,14 +336,22 @@ function rank() {
 }
 let saleSort = 'time';
 function salePage() {
-  const all = saleCars();
+  const tab = parseQuery().tab === 'commission' ? 'commission' : 'sale', K = KIND[tab];
+  const all = saleCars(tab), nSale = saleCars('sale').length, nJob = saleCars('commission').length;
   const sorters = { time: (a, b) => b.saleMs - a.saleMs || b.time - a.time, low: (a, b) => (a.salePrice ?? 1e9) - (b.salePrice ?? 1e9), high: (a, b) => (b.salePrice ?? -1) - (a.salePrice ?? -1) };
   const list = [...all].sort(sorters[saleSort]);
+  const intro = tab === 'sale'
+    ? (all.length ? `${all.length} 款车友在闲鱼出售的车壳，尺寸都是实测的，点进去一键跳转闲鱼。` : '车友在闲鱼出售的车壳会出现在这里。')
+    : (all.length ? `${all.length} 款车友做的代工展示。看中哪台的做工，点进去去闲鱼找 TA 聊。` : '接喷涂、贴纸、改宽体代工的车友，会把展示作品挂在这里。');
+  const empty = tab === 'sale'
+    ? '<b>还没有在售的车壳。</b>投稿时打开「挂到闲鱼」选「在售」并贴上闲鱼链接；已经发过的车壳，在详情页点「挂到闲鱼」。'
+    : '<b>还没有代工展示。</b>投稿时打开「挂到闲鱼」选「代工展示」并贴上你的闲鱼代工链接；已经发过的作品，在详情页点「挂到闲鱼」。';
   app.innerHTML = `
-  <section class="wrap lib-head page-enter lib-head-row"><div><p class="eyebrow">FOR SALE</p><h1>在售专区</h1><p>${all.length ? `${all.length} 款车友在闲鱼出售的车壳，尺寸都是实测的，点进去一键跳转闲鱼。` : '车友在闲鱼出售的车壳会出现在这里。'}</p></div><a class="btn primary" href="#/submit">${I.tag} 我也要卖</a></section>
+  <section class="wrap lib-head page-enter lib-head-row"><div><h1>${tab === 'sale' ? '在售专区' : '代工专区'}</h1><p>${intro}</p></div><a class="btn primary" href="#/submit">${I.tag} ${tab === 'sale' ? '我也要卖' : '我也接代工'}</a></section>
+  <div class="wrap sale-tabs" role="tablist"><a role="tab" href="#/sale" class="${tab === 'sale' ? 'on' : ''}" aria-selected="${tab === 'sale'}">在售<small>${nSale}</small></a><a role="tab" href="#/sale?tab=commission" class="${tab === 'commission' ? 'on' : ''}" aria-selected="${tab === 'commission'}">代工专区<small>${nJob}</small></a></div>
   ${all.length ? `<div class="toolbar"><div class="wrap"><div class="toolbar-row"><div class="seg" id="saleSeg"><i></i><button data-s="time">最新上架</button><button data-s="low">价格从低到高</button><button data-s="high">价格从高到低</button></div></div></div></div>` : ''}
-  <section class="wrap" style="margin-top:24px">${list.length ? `<div class="grid">${list.map(card).join('')}</div>` : `<div class="empty"><b>还没有在售的车壳。</b>投稿时打开「在售」并贴上闲鱼链接；已经发过的车壳，在详情页点「设为在售」。<br><br><a class="btn primary" href="#/submit">去投稿</a></div>`}
-    <p class="muted sale-foot">交易都在闲鱼完成，本站只展示链接、不经手钱款。买之前看清实物照片和尺寸，走闲鱼担保交易。</p></section>`;
+  <section class="wrap" style="margin-top:24px">${list.length ? `<div class="grid">${list.map(card).join('')}</div>` : `<div class="empty">${empty}<br><br><a class="btn primary" href="#/submit">去投稿</a></div>`}
+    <p class="muted sale-foot">${tab === 'sale' ? '交易都在闲鱼完成，本站只展示链接、不经手钱款。买之前看清实物照片和尺寸，走闲鱼担保交易。' : '代工的价格、工期和要求都在闲鱼跟车友确认，本站只展示作品和链接、不经手钱款。下单走闲鱼担保交易。'}</p></section>`;
   const seg = $('#saleSeg'); if (!seg) return;
   $$('button', seg).forEach(b => b.classList.toggle('on', b.dataset.s === saleSort)); moveSeg(seg);
   seg.onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== saleSort) { saleSort = b.dataset.s; salePage(); reveal(); } };
@@ -774,23 +787,30 @@ function simCard(c, x) {
 }
 function salePanel(c) {
   const mine = remote && (myCars.has(c.id) || isAdmin);
-  if (!c.forSale) return mine ? `<div class="sale-own"><div><b>想出这款壳？</b><span class="muted">挂到闲鱼后填上链接，详情页会出现一键跳转按钮，也会进在售专区。</span></div><button class="btn secondary" data-sale-edit="${esc(c.id)}">设为在售</button></div>` : '';
-  return `<div class="sale-panel" id="salePanel">
-    <div class="sale-info"><span class="pill sale-pill">在售</span>${c.salePrice != null ? `<b class="sale-price"><small>¥</small>${fmtPrice(c.salePrice)}</b>` : '<b class="sale-price nop">价格见闲鱼</b>'}
-      <p class="muted">@${esc(c.by)} 在闲鱼出售这款车壳${c.saleMs ? `，${ago(c.saleMs)}上架` : ''}。交易在闲鱼完成，本站不经手，请走闲鱼担保交易。</p></div>
-    <div class="sale-btns"><a class="btn xianyu" href="${esc(c.saleUrl)}" target="_blank" rel="noopener noreferrer nofollow">${I.fish}去闲鱼购买</a><button class="btn secondary" data-copy="${esc(c.saleUrl)}">复制链接</button></div>
+  if (!c.forSale) return mine ? `<div class="sale-own"><div><b>想出这款壳，或者接这款的代工？</b><span class="muted">在闲鱼挂好后填上链接，详情页会出现一键跳转按钮，并进在售或代工专区。</span></div><button class="btn secondary" data-sale-edit="${esc(c.id)}">挂到闲鱼</button></div>` : '';
+  const K = kindOf(c), job = c.saleKind === 'commission';
+  return `<div class="sale-panel${job ? ' job' : ''}" id="salePanel">
+    <div class="sale-info"><span class="pill ${K.pill}">${K.tag}</span>${c.salePrice != null ? `<b class="sale-price">${job ? '<em>参考价</em>' : ''}<small>¥</small>${fmtPrice(c.salePrice)}</b>` : `<b class="sale-price nop">${K.priceNone}</b>`}
+      <p class="muted">@${esc(c.by)} ${K.line}${c.saleMs ? `，${ago(c.saleMs)}挂出` : ''}。${job ? '价格和工期在闲鱼跟 TA 确认，' : ''}交易在闲鱼完成，本站不经手，请走闲鱼担保交易。</p></div>
+    <div class="sale-btns"><a class="btn xianyu" href="${esc(c.saleUrl)}" target="_blank" rel="noopener noreferrer nofollow">${I.fish}${K.btn}</a><button class="btn secondary" data-copy="${esc(c.saleUrl)}">复制链接</button></div>
     ${IN_WECHAT ? '<p class="sale-tip">微信里打不开闲鱼链接：点右上角「…」在浏览器打开，或复制链接后打开闲鱼 App。</p>' : ''}
-    ${mine ? `<div class="sale-manage"><button class="btn small secondary" data-sale-edit="${esc(c.id)}">修改在售信息</button><button class="btn small secondary" data-sale-off="${esc(c.id)}">已售出 / 下架</button></div>` : ''}
+    ${mine ? `<div class="sale-manage"><button class="btn small secondary" data-sale-edit="${esc(c.id)}">${K.edit}</button><button class="btn small secondary" data-sale-off="${esc(c.id)}">${K.off}</button></div>` : ''}
   </div>`;
 }
 function saleDialog(id) {
   const c = BY_ID.get(id); if (!c || !sb) return;
+  let kind = c.forSale ? (c.saleKind || 'sale') : 'sale';
   const el = document.createElement('div'); el.className = 'cal';
-  el.innerHTML = `<form class="login-card sale-card" novalidate><h2>${c.forSale ? '修改在售信息' : '设为在售'}</h2><p class="muted">${esc(c.name)}</p>
+  el.innerHTML = `<form class="login-card sale-card" novalidate><h2>${c.forSale ? KIND[kind].edit : '挂到闲鱼'}</h2><p class="muted">${esc(c.name)}</p>
+    <div class="kind-pick" role="radiogroup" aria-label="挂单类型"><button type="button" data-kind="sale">在售<small>卖这款壳</small></button><button type="button" data-kind="commission">代工展示<small>这是我的作品，接代工</small></button></div>
     <label class="f"><span>闲鱼链接 <i>*</i></span><textarea id="sUrl" rows="2" placeholder="在闲鱼商品页点「分享 → 复制链接」，整段粘贴进来就行">${esc(c.saleUrl)}</textarea></label>
-    <label class="f"><span>价格 <small class="muted">选填</small></span><div class="unit"><input id="sPrice" inputmode="decimal" placeholder="不填就显示「价格见闲鱼」" value="${c.salePrice ?? ''}"><em>元</em></div></label>
+    <label class="f"><span id="sPriceLab">价格</span><div class="unit"><input id="sPrice" inputmode="decimal" value="${c.salePrice ?? ''}"><em>元</em></div></label>
     <p class="login-err" id="sErr"></p><div style="display:flex;gap:10px"><button type="button" class="btn secondary" id="sCancel">取消</button><button class="btn primary" type="submit">保存</button></div></form>`;
   document.body.appendChild(el);
+  const paint = () => { $$('[data-kind]', el).forEach(b => { b.classList.toggle('on', b.dataset.kind === kind); b.setAttribute('aria-checked', b.dataset.kind === kind); });
+    $('#sPriceLab', el).innerHTML = `${KIND[kind].priceLabel} <small class="muted">选填</small>`; $('#sPrice', el).placeholder = `不填就显示「${KIND[kind].priceNone}」`; };
+  paint();
+  $('.kind-pick', el).onclick = e => { const b = e.target.closest('[data-kind]'); if (b) { kind = b.dataset.kind; paint(); } };
   el.addEventListener('click', e => { if (e.target === el) el.remove(); });
   $('#sCancel', el).onclick = () => el.remove();
   $('form', el).onsubmit = async e => {
@@ -798,15 +818,15 @@ function saleDialog(id) {
     const url = pickSaleUrl($('#sUrl', el).value), pr = $('#sPrice', el).value.trim(), err = $('#sErr', el);
     if (!url) { err.textContent = '没找到闲鱼链接，请在闲鱼商品页点「分享 → 复制链接」再粘贴'; return; }
     if (pr && !(parseFloat(pr) >= 0 && parseFloat(pr) <= 99999)) { err.textContent = '价格需要是 0–99999 的数字'; return; }
-    if (await setSale(id, true, url, pr ? +parseFloat(pr).toFixed(2) : null)) { el.remove(); toast('已设为在售'); }
+    if (await setSale(id, true, url, pr ? +parseFloat(pr).toFixed(2) : null, kind)) { el.remove(); toast(KIND[kind].done); }
   };
   setTimeout(() => $('#sUrl', el).focus(), 50);
 }
-async function setSale(id, on, url = '', price = null) {
-  const { error } = await sb.rpc('cs_set_sale', { p_id: id, p_token: TOKEN, p_on: on, p_url: url, p_price: price });
+async function setSale(id, on, url = '', price = null, kind = 'sale') {
+  const { error } = await sb.rpc('cs_set_sale', { p_id: id, p_token: TOKEN, p_on: on, p_url: url, p_price: price, p_kind: kind });
   if (error) { toast(error.message || '保存失败'); return false; }
   const c = BY_ID.get(id);
-  if (c) { if (on && !c.forSale) c.saleMs = Date.now(); Object.assign(c, { forSale: on, saleUrl: on ? url : '', salePrice: on ? price : null }); if (!on) c.saleMs = 0; }
+  if (c) { if (on && !c.forSale) c.saleMs = Date.now(); Object.assign(c, { forSale: on, saleUrl: on ? url : '', salePrice: on ? price : null, saleKind: on ? kind : 'sale' }); if (!on) c.saleMs = 0; }
   if (sheetOpen && route().name === 'car') { const sc = $('.sheet-body'), st = sc.scrollTop; openDetail(id); sc.scrollTop = st; }
   return true;
 }
@@ -967,7 +987,7 @@ document.addEventListener('click', e => {
   const sh = e.target.closest('[data-share]'); if (sh) { const url = location.href.split('#')[0] + '#/car/' + sh.dataset.share; navigator.share ? navigator.share({ title: BY_ID.get(sh.dataset.share).name, url }).catch(() => {}) : copy(url); return; }
   const cp = e.target.closest('[data-copy]'); if (cp) return copy(cp.dataset.copy);
   const se = e.target.closest('[data-sale-edit]'); if (se) return saleDialog(se.dataset.saleEdit);
-  const so = e.target.closest('[data-sale-off]'); if (so) { if (confirm('确定下架吗？详情页的闲鱼按钮会消失。')) setSale(so.dataset.saleOff, false); return; }
+  const so = e.target.closest('[data-sale-off]'); if (so) { const c = BY_ID.get(so.dataset.saleOff); if (confirm(kindOf(c || {}).offAsk)) setSale(so.dataset.saleOff, false); return; }
   const shelfBtn = e.target.closest('[data-shelf]'); if (shelfBtn) { const s = $('#' + shelfBtn.dataset.shelf); s.scrollBy({ left: shelfBtn.dataset.dir * s.clientWidth * .8, behavior: 'smooth' }); return; }
   const c = e.target.closest('[data-car]'); if (c && !e.target.closest('a')) { location.hash = '#/car/' + c.dataset.car; }
 });
@@ -1042,7 +1062,7 @@ const fromRow = r => ({
   len: num(r.len), wb: num(r.wb), ft: num(r.ft), rt: num(r.rt), cover: r.cover, thumb: r.thumb || r.cover, ratio: +r.ratio || 1.33,
   finished: r.finished, scan: r.scan, parts: r.parts || [], note: r.note, by: r.by_name, byId: r.by_id, avatar: r.avatar,
   views: r.views, likes: r.like_count, week: r.week, weekKey: r.week_key, time: +r.created_ms, comments: 0, status: r.status,
-  forSale: !!r.for_sale && !!r.sale_url, saleUrl: r.sale_url || '', salePrice: num(r.sale_price), saleMs: +r.sale_ms || 0
+  forSale: !!r.for_sale && !!r.sale_url, saleUrl: r.sale_url || '', salePrice: num(r.sale_price), saleMs: +r.sale_ms || 0, saleKind: r.sale_kind === 'commission' ? 'commission' : 'sale'
 });
 function num(v) { return v == null ? null : +v; }
 async function loadRemote() {
@@ -1561,10 +1581,11 @@ function submitPage() {
       <div class="f"><span>板件图 <small class="muted">最多 9 张</small></span><div class="parts-pick" id="partsPick"><label class="part-add"><input type="file" accept="image/*" multiple id="fParts" hidden><b>＋</b></label></div></div>
     </div>
     <div class="form-card">
-      <label class="switch-row"><span>在售 <small class="muted">这款壳在闲鱼出售</small></span><input type="checkbox" id="f-sale"><i class="switch"></i></label>
+      <label class="switch-row"><span>挂到闲鱼 <small class="muted">在售，或者作为代工展示</small></span><input type="checkbox" id="f-sale"><i class="switch"></i></label>
       <div id="saleBox" hidden>
-        <label class="f"><span>闲鱼链接 <i>*</i></span><textarea id="f-saleurl" rows="2" maxlength="600" placeholder="在闲鱼商品页点「分享 → 复制链接」，整段粘贴进来就行"></textarea><small class="muted" id="saleHint">发布后详情页会有「去闲鱼购买」按钮，并进入在售专区。</small></label>
-        <label class="f"><span>价格 <small class="muted">选填</small></span><div class="unit"><input id="f-price" inputmode="decimal" placeholder="不填就显示「价格见闲鱼」"><em>元</em></div></label>
+        <div class="kind-pick" id="f-kind" role="radiogroup" aria-label="挂单类型"><button type="button" data-kind="sale" class="on" aria-checked="true">在售<small>卖这款壳</small></button><button type="button" data-kind="commission" aria-checked="false">代工展示<small>这是我的作品，接代工</small></button></div>
+        <label class="f"><span>闲鱼链接 <i>*</i></span><textarea id="f-saleurl" rows="2" maxlength="600" placeholder="在闲鱼商品页点「分享 → 复制链接」，整段粘贴进来就行"></textarea><small class="muted" id="saleHint">发布后详情页会有闲鱼跳转按钮，并进入在售或代工专区。</small></label>
+        <label class="f"><span id="f-priceLab">价格 <small class="muted">选填</small></span><div class="unit"><input id="f-price" inputmode="decimal" placeholder="不填就显示「价格见闲鱼」"><em>元</em></div></label>
       </div>
     </div>
     <div class="form-card">
@@ -1597,7 +1618,11 @@ function submitPage() {
   $('#f-model').addEventListener('change', () => { modelTouched = true; });
   $('#f-wide').addEventListener('change', e => { $('#wideBox').hidden = !e.target.checked; });
   $('#f-sale').addEventListener('change', e => { $('#saleBox').hidden = !e.target.checked; if (e.target.checked) $('#f-saleurl').focus(); });
-  $('#f-saleurl').addEventListener('input', e => { const u = pickSaleUrl(e.target.value); $('#saleHint').textContent = u ? '识别到链接：' + u : (e.target.value.trim() ? '没识别到闲鱼链接' : '发布后详情页会有「去闲鱼购买」按钮，并进入在售专区。'); $('#saleHint').classList.toggle('ok', !!u); });
+  let saleKind = 'sale';
+  $('#f-kind').addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (!b) return; saleKind = b.dataset.kind;
+    $$('#f-kind [data-kind]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+    $('#f-priceLab').innerHTML = `${KIND[saleKind].priceLabel} <small class="muted">选填</small>`; $('#f-price').placeholder = `不填就显示「${KIND[saleKind].priceNone}」`; });
+  $('#f-saleurl').addEventListener('input', e => { const u = pickSaleUrl(e.target.value); $('#saleHint').textContent = u ? '识别到链接：' + u : (e.target.value.trim() ? '没识别到闲鱼链接' : '发布后详情页会有闲鱼跳转按钮，并进入在售或代工专区。'); $('#saleHint').classList.toggle('ok', !!u); });
   $('#submitForm').addEventListener('submit', async e => {
     e.preventDefault();
     const err = $('#formErr'), btn = $('#submitBtn'), v = id => $('#f-' + id).value.trim();
@@ -1622,7 +1647,7 @@ function submitPage() {
       const scan = $('#f-wide').checked && files.scan ? await one(files.scan) : '';
       const parts = []; for (const f of files.parts) parts.push(await one(f));
       btn.textContent = '正在发布…';
-      const payload = { name: v('name'), brand, model: $('#f-model').value, wb: v('wb'), ft: v('ft'), rt: v('rt'), len: v('len'), wide: $('#f-wide').checked, wideLink: v('link'), note: v('note'), by: v('by'), forSale, saleUrl, salePrice: forSale && price ? +parseFloat(price).toFixed(2) : '', cover, thumb, ratio: +(big.w / big.h).toFixed(3), finished, scan, parts };
+      const payload = { name: v('name'), brand, model: $('#f-model').value, wb: v('wb'), ft: v('ft'), rt: v('rt'), len: v('len'), wide: $('#f-wide').checked, wideLink: v('link'), note: v('note'), by: v('by'), forSale, saleUrl, saleKind, salePrice: forSale && price ? +parseFloat(price).toFixed(2) : '', cover, thumb, ratio: +(big.w / big.h).toFixed(3), finished, scan, parts };
       const { data: id, error } = await sb.rpc('cs_add_car', { p: payload, p_token: TOKEN });
       if (error) throw new Error(error.message);
       nickname = v('by'); store.set('nick', nickname); myCars.add(id);

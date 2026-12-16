@@ -3,20 +3,20 @@
  * 车壳图片：先用缓存，没有再下载（翻过的车壳断网也能看）
  * Supabase 接口（评论、点赞、登录）：不缓存，直接走网络
  */
-const VERSION = 'dou-v15';
+const VERSION = 'dou-v16';
 const SHELL = `${VERSION}-shell`;
 const IMGS = `${VERSION}-img`;
 const IMG_LIMIT = 400;
 const CORE = [
   './',
   './index.html',
-  './style.css?v=26',
-  './app.js?v=28',
+  './style.css?v=27',
+  './app.js?v=29',
   './fx.js?v=2',
   './board.js?v=4',
   './steering.js?v=1',
   './data.js?v=4',
-  './i18n.js?v=8',
+  './i18n.js?v=9',
   './config.js?v=3',
   './manifest.webmanifest',
   './icon.png',
