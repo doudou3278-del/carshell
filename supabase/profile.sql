@@ -17,8 +17,9 @@ create or replace function public.cs_fill_avatar() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare h text;
 begin
-  h := case when tg_table_name = 'cs_comments' then new.token_hash else new.owner_hash end;
-  if h <> '' then
+  -- if/else, not CASE: a CASE would make PL/pgSQL resolve new.token_hash on cs_cars too and fail every insert.
+  if tg_table_name = 'cs_comments' then h := new.token_hash; else h := new.owner_hash; end if;
+  if coalesce(h, '') <> '' then
     new.avatar := coalesce((select avatar from cs_profiles where owner_hash = h and avatar <> ''), new.avatar);
   end if;
   return new;
