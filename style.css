@@ -744,7 +744,7 @@ svg.ig-ico{stroke:currentColor;stroke-width:2;fill:none}
 @keyframes igBob{50%{transform:translateY(8px)}}
 /* Installed app: clear the status bar, plus extra room on touch screens so the links sit below iPadOS's top-edge gesture area. */
 @media (display-mode: standalone){:root{--navh:calc(52px + env(safe-area-inset-top))}.nav{padding-top:env(safe-area-inset-top)}}
-@media (display-mode: standalone) and (any-pointer:coarse){:root{--navh:calc(64px + env(safe-area-inset-top))}.nav{padding-top:calc(env(safe-area-inset-top) + 12px)}}
+
 .nav-install{width:auto;padding:0 12px 0 9px;gap:5px;display:flex;align-items:center;border-radius:999px;border:1px solid rgba(0,255,102,.35);color:var(--accent);font-size:13px;font-weight:600;height:30px;margin-right:6px}
 .nav-install[hidden]{display:none}
 .nav-install svg{width:15px;height:15px;stroke:currentColor;stroke-width:2.2;fill:none}
@@ -1070,7 +1070,18 @@ details.fine p{margin:10px 0;line-height:1.7;max-width:60em}
 /* iPad fixes */
 .podium>div{min-width:0}
 .podium .card-tags{left:58px}
-@media (any-pointer:coarse){.nav-links a{padding:12px 2px}.nav-links{gap:clamp(14px,2vw,26px)}}
+/* Touch tablets (iPad): bigger nav text and tap areas */
+@media (any-pointer:coarse) and (min-width:761px), (hover:none) and (min-width:761px){
+  :root{--navh:64px}
+  .nav-inner{gap:clamp(12px,1.6vw,24px)}
+  .nav-links{font-size:clamp(15px,1.45vw,17px);gap:clamp(12px,1.7vw,24px);align-self:stretch;align-items:center}
+  .nav-links a{display:flex;align-items:center;height:100%;padding:0 4px}
+  .nav-cta{height:40px!important;padding:0 16px!important;align-self:center}
+  .brand-cn{font-size:16px}.brand-d{font-size:28px}.brand-ou{font-size:20px}
+  .nav-lang{height:36px;font-size:14px}.nav-lang span{min-width:34px;height:30px}
+  .nav-install{height:36px;font-size:14px;width:auto!important;flex:none;padding:0 14px 0 10px}
+  .nav-search:not(.nav-install){width:44px;height:44px;font-size:20px}
+}
 /* Sign-in required for comments and submissions */
 .composer-as{font-size:13px;color:var(--muted);margin:0 2px}
 .composer-as b{color:var(--text);font-weight:600}
@@ -1078,3 +1089,5 @@ details.fine p{margin:10px 0;line-height:1.7;max-width:60em}
 .login-gate p{margin:0;font-size:15px;color:var(--text)}
 .gate-btns{display:flex;gap:8px}
 .gate-btns .btn{height:40px;padding:0 18px}
+
+@media (display-mode: standalone) and (any-pointer:coarse), (display-mode: standalone) and (hover:none){:root{--navh:calc(76px + env(safe-area-inset-top))}.nav{padding-top:calc(env(safe-area-inset-top) + 12px)}}
