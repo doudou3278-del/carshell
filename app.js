@@ -440,7 +440,7 @@ function setup() {
       <button class="bsheet-reset" id="resetBoard">恢复默认</button>
     </div>
     <div class="board-wrap"><div class="board-card" id="boardCard"><canvas id="board"></canvas>
-      <div class="board-bar"><span class="status" id="boardStatus"><i></i>未校准</span><span style="display:flex;gap:8px"><button class="btn small secondary" id="calBtn">${I.ruler} 校准</button><button class="round" id="fsBtn" aria-label="全屏">${I.expand}</button></span></div>
+      <div class="board-bar"><span class="status" id="boardStatus"><i></i>未校准</span><span style="display:flex;gap:8px"><button class="btn small secondary" id="calBtn">${I.ruler} 校准</button><button class="fs-btn" id="fsBtn" type="button">${I.expand}<span>全屏</span></button></span></div>
     </div></div>
   </section>
   <section class="wrap akm" id="akm">
@@ -1060,7 +1060,7 @@ const fsEl = () => document.fullscreenElement || document.webkitFullscreenElemen
 const boardIsFull = () => !!fsEl() || !!$('#boardCard')?.classList.contains('max');
 function syncFsBtn() {
   const b = $('#fsBtn'); if (!b) return;
-  const on = boardIsFull(); b.innerHTML = on ? I.shrink : I.expand; b.setAttribute('aria-label', on ? '退出全屏' : '全屏');
+  const on = boardIsFull(); b.innerHTML = (on ? I.shrink : I.expand) + `<span>${on ? '退出全屏' : '全屏'}</span>`;
   setTimeout(drawBoard, 60);
 }
 function setBoardMax(on) {

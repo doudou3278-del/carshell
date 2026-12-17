@@ -1098,3 +1098,9 @@ body.board-max .board-wrap{z-index:85!important}
 .bench .board-card.max canvas,.board-card.max canvas{width:100%;height:100%;min-height:0;max-height:none}
 .board-card.max .board-bar{top:calc(12px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right))}
 .board-card:fullscreen .board-bar{top:calc(12px + env(safe-area-inset-top))}
+/* Big fullscreen button on the setup board */
+.fs-btn{pointer-events:auto;display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 20px 0 16px;border-radius:999px;background:var(--accent);color:#000;font-size:16px;font-weight:700;box-shadow:0 4px 18px rgba(0,0,0,.45);transition:transform .15s}
+.fs-btn svg{width:22px;height:22px;stroke:currentColor;stroke-width:2.4;fill:none}
+.fs-btn:active{transform:scale(.96)}
+.board-bar{align-items:center}
+.board-bar #calBtn{height:48px;padding:0 16px;font-size:15px;border-radius:999px}
