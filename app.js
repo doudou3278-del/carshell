@@ -78,6 +78,27 @@ function pickSaleUrl(text) {
   const all = String(text || '').match(/https?:\/\/[^\s"'<>，。、！）】]+/gi) || [];
   return all.find(u => SALE_RE.test(u)) || '';
 }
+// 宽体来源是自由文字（店名、分享口令…）：闲鱼/淘宝/天猫以外的网址一律隐藏，防止钓鱼链接混进来。
+const WEB_ADDR = /(?:https?:\/\/|www\.)[^\s"'<>，。、！）】」]+|(?:[a-z0-9-]+\.)+(?:com|cn|net|org|top|xyz|vip|shop|site|cc|co|me|io|info|club|online|store|link|live|fun|icu|app|ltd|work|tk|ru|jp|hk)(?![a-z0-9])[^\s"'<>，。、！）】」]*/gi;
+const safeWide = t => String(t || '').replace(WEB_ADDR, u => SALE_RE.test(/^https?:/i.test(u) ? u : 'https://' + u) ? u : '（外站链接已隐藏）');
+CARS.forEach(c => { c.wideLink = safeWide(c.wideLink); });   // the bundled snapshot; live rows go through fromRow
+// Ask the server where a link really leads: { ok: true, id } Xianyu item / { ok: false } something else / { ok: null } unknown.
+const linkChecks = new Map();
+function checkSaleLink(url) {
+  const m = /^https:\/\/(?:[a-z0-9-]+\.)*goofish\.com\/[^?#]*item[^?#]*\?(?:[^#]*&)?id=(\d{6,20})(?:[&#]|$)/i.exec(url);
+  if (m) return Promise.resolve({ ok: true, id: m[1] });
+  if (!linkChecks.has(url)) {
+    const C = window.DOU_CONFIG || {}, ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
+    linkChecks.set(url, fetch(C.SUPABASE_URL + '/functions/v1/xianyu-link', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', apikey: C.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + C.FUNCTIONS_JWT }, body: JSON.stringify({ url }) })
+      .then(r => r.json()).then(d => ({ ok: d.ok ?? null, id: /^\d{6,20}$/.test(d.id || '') ? d.id : '' })).catch(() => ({ ok: null, id: '' }))
+      .then(d => { clearTimeout(t); if (d.ok === null) linkChecks.delete(url); return d; }));
+  }
+  return linkChecks.get(url);
+}
+const itemUrl = id => 'https://www.goofish.com/item?id=' + id;
+// For a link someone is about to publish: returns the link to store, or '' when it is definitely not a Xianyu item.
+async function vetSaleUrl(url) { const d = await checkSaleLink(url); return d.ok === false ? '' : d.ok && d.id ? itemUrl(d.id) : url; }
+const NOT_ITEM = '这条链接打开后不是闲鱼商品，请在闲鱼商品页点「分享 → 复制链接」';
 const saleCars = kind => CARS.filter(c => c.forSale && (!kind || (c.saleKind || 'sale') === kind));
 // 在售 = selling this shell; 代工展示 = a build shown to take commissions. Same Xianyu link + optional price, different wording.
 const KIND = {
@@ -352,7 +373,7 @@ function salePage() {
   <div class="wrap sale-tabs" role="tablist"><a role="tab" href="#/sale" class="${tab === 'sale' ? 'on' : ''}" aria-selected="${tab === 'sale'}">在售<small>${nSale}</small></a><a role="tab" href="#/sale?tab=commission" class="${tab === 'commission' ? 'on' : ''}" aria-selected="${tab === 'commission'}">代工专区<small>${nJob}</small></a></div>
   ${all.length ? `<div class="toolbar"><div class="wrap"><div class="toolbar-row"><div class="seg" id="saleSeg"><i></i><button data-s="time">最新上架</button><button data-s="low">价格从低到高</button><button data-s="high">价格从高到低</button></div></div></div></div>` : ''}
   <section class="wrap" style="margin-top:24px">${list.length ? `<div class="grid">${list.map(card).join('')}</div>` : `<div class="empty">${empty}<br><br><a class="btn primary" href="#/submit">去投稿</a></div>`}
-    <p class="muted sale-foot">${tab === 'sale' ? '交易都在闲鱼完成，本站只展示链接、不经手钱款。买之前看清实物照片和尺寸，走闲鱼担保交易。' : '代工的价格、工期和要求都在闲鱼跟车友确认，本站只展示作品和链接、不经手钱款。下单走闲鱼担保交易。'}</p></section>`;
+    <p class="muted sale-foot">${tab === 'sale' ? '交易都在闲鱼完成，本站只展示链接、不经手钱款，如遇诈骗或纠纷与本网站无关。买之前看清实物照片和尺寸，走闲鱼担保交易。' : '代工的价格、工期和要求都在闲鱼跟车友确认，本站只展示作品和链接、不经手钱款，如遇诈骗或纠纷与本网站无关。下单走闲鱼担保交易。'}</p></section>`;
   const seg = $('#saleSeg'); if (!seg) return;
   $$('button', seg).forEach(b => b.classList.toggle('on', b.dataset.s === saleSort)); moveSeg(seg);
   seg.onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== saleSort) { saleSort = b.dataset.s; salePage(); reveal(); } };
@@ -793,10 +814,72 @@ function salePanel(c) {
   return `<div class="sale-panel${job ? ' job' : ''}" id="salePanel">
     <div class="sale-info"><span class="pill ${K.pill}">${K.tag}</span>${c.salePrice != null ? `<b class="sale-price">${job ? '<em>参考价</em>' : ''}<small>¥</small>${fmtPrice(c.salePrice)}</b>` : `<b class="sale-price nop">${K.priceNone}</b>`}
       <p class="muted">@${esc(c.by)} ${K.line}${c.saleMs ? `，${ago(c.saleMs)}挂出` : ''}。${job ? '价格和工期在闲鱼跟 TA 确认，' : ''}交易在闲鱼完成，本站不经手，请走闲鱼担保交易。</p></div>
-    <div class="sale-btns"><a class="btn xianyu" href="${esc(c.saleUrl)}" target="_blank" rel="noopener noreferrer nofollow">${I.fish}${K.btn}</a><button class="btn secondary" data-copy="${esc(c.saleUrl)}">复制链接</button></div>
-    ${IN_WECHAT ? '<p class="sale-tip">微信里打不开闲鱼链接：点右上角「…」在浏览器打开，或复制链接后打开闲鱼 App。</p>' : ''}
+    <div class="sale-btns"><button class="btn xianyu" data-go-sale="${esc(c.id)}">${I.fish}${K.btn}</button></div>
+    ${remote && !myCars.has(c.id) ? `<button class="link-btn sale-report" data-report-sale="${esc(c.id)}">链接有问题？举报</button>` : ''}
     ${mine ? `<div class="sale-manage"><button class="btn small secondary" data-sale-edit="${esc(c.id)}">${K.edit}</button><button class="btn small secondary" data-sale-off="${esc(c.id)}">${K.off}</button></div>` : ''}
   </div>`;
+}
+const IS_PHONE = /Android|iPhone|iPad|iPod|HarmonyOS/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+function goSaleDialog(id) {
+  const c = BY_ID.get(id); if (!c || !c.forSale) return;
+  const el = document.createElement('div'); el.className = 'cal';
+  el.innerHTML = `<div class="login-card sale-card go-sale" role="dialog" aria-modal="true" aria-labelledby="goTitle"><h2 id="goTitle">注意提防诈骗</h2><p class="go-warn">你将离开本站去闲鱼。商品和链接由车友自行发布，交易由买卖双方自行负责。如遇诈骗或纠纷，与本网站无关，本站不承担责任。</p>
+    <ul class="go-tips"><li>只在闲鱼 App 里付款，确认收货前钱由平台保管。</li><li>不加微信、QQ，不扫卖家发的收款码。</li><li>卖家在聊天里另外发来的付款链接，不要点。</li></ul>
+    <div id="goActs" class="go-acts"><button type="button" class="btn xianyu" disabled>正在核对链接…</button></div>
+    <p class="muted go-state" id="goState" role="status"></p>
+    <button type="button" class="btn secondary" id="goClose">取消</button></div>`;
+  document.body.appendChild(el);
+  const close = () => { el.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  el.addEventListener('click', e => { if (e.target === el) close(); });
+  $('#goClose', el).onclick = close; $('#goClose', el).focus();
+  checkSaleLink(c.saleUrl).then(d => {
+    const acts = $('#goActs', el), state = $('#goState', el);
+    if (d.ok === false) { acts.innerHTML = ''; state.textContent = '这条链接打开后不是闲鱼商品，已拦下。可以在车壳详情页举报它。'; return; }
+    const web = d.id ? itemUrl(d.id) : c.saleUrl;
+    const copyLink = () => (navigator.clipboard ? navigator.clipboard.writeText(web) : Promise.reject()).then(() => true, () => false);
+    if (IS_PHONE && !IN_WECHAT) {
+      acts.innerHTML = `<button type="button" class="btn xianyu" id="goApp">${I.fish}打开闲鱼 App</button><button type="button" class="btn secondary" id="goCopy">复制链接</button>`;
+      $('#goApp', el).onclick = async () => {
+        const copied = copyLink();                       // before leaving the page, so the fallback is ready
+        location.href = d.id ? 'fleamarket://item?id=' + d.id : 'fleamarket://';
+        const ok = await copied;
+        setTimeout(() => { if (!document.hidden && el.isConnected) state.textContent = ok ? '没有自动打开？链接已复制，手动打开闲鱼 App，粘贴到搜索框。' : '没有自动打开？点「复制链接」，再手动打开闲鱼 App，粘贴到搜索框。'; }, 1800);
+      };
+    } else if (IN_WECHAT) {
+      acts.innerHTML = `<button type="button" class="btn xianyu" id="goCopy">复制链接</button>`;
+      state.textContent = '微信里不能直接打开闲鱼。复制链接后打开闲鱼 App，粘贴到搜索框；或者点右上角「…」用浏览器打开本页。';
+    } else {
+      acts.innerHTML = `<a class="btn xianyu" href="${esc(web)}" target="_blank" rel="noopener noreferrer nofollow">${I.fish}打开闲鱼官网</a><button type="button" class="btn secondary" id="goCopy">复制链接</button>`;
+    }
+    if (!d.id && !state.textContent) state.textContent = IS_PHONE ? '没能直接定位到商品：打开闲鱼后，把已复制的链接粘贴到搜索框。' : '没能核对这条链接，打开后请确认是闲鱼的商品页。';
+    $('#goCopy', el).onclick = async () => toast(await copyLink() ? '已复制' : '复制失败');
+    acts.firstElementChild.focus();
+  });
+}
+function reportDialog(id) {
+  const c = BY_ID.get(id); if (!c || !sb) return;
+  if (!loggedIn()) return authDialog('login', { stay: true });
+  const el = document.createElement('div'); el.className = 'cal';
+  el.innerHTML = `<form class="login-card sale-card" novalidate><h2>举报闲鱼链接</h2><p class="muted">满 3 位车友举报，链接会自动下架。</p>
+    <div class="report-opts">${[['phishing', '钓鱼网站或假闲鱼页面'], ['offsite', '要求加微信、站外付款'], ['fake', '假货、盗图或货不对板'], ['other', '其他问题']].map(([k, t]) => `<label><input type="radio" name="why" value="${k}"><span>${t}</span></label>`).join('')}</div>
+    <p class="login-err" id="rErr" role="alert"></p><div style="display:flex;gap:10px"><button type="button" class="btn secondary" id="rCancel">取消</button><button class="btn primary" type="submit">提交举报</button></div></form>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => { if (e.target === el) el.remove(); });
+  $('#rCancel', el).onclick = () => el.remove();
+  $('.report-opts', el).onchange = () => { $('#rErr', el).textContent = ''; };
+  $('form', el).onsubmit = async e => {
+    e.preventDefault();
+    const why = $('input[name=why]:checked', el)?.value, btn = $('[type=submit]', el);
+    if (!why) { $('#rErr', el).textContent = '请选择举报原因'; return; }
+    btn.disabled = true;
+    const { data, error } = await sb.rpc('cs_report_sale', { p_car: id, p_token: TOKEN, p_reason: why });
+    btn.disabled = false;
+    if (error) { $('#rErr', el).textContent = error.message || '举报失败'; return; }
+    el.remove(); toast(data ? '已举报，链接已自动下架' : '已收到举报，谢谢');
+    if (data) { Object.assign(c, { forSale: false, saleUrl: '', salePrice: null, saleKind: 'sale', saleMs: 0 }); if (sheetOpen && route().name === 'car') openDetail(id); }
+  };
 }
 function saleDialog(id) {
   const c = BY_ID.get(id); if (!c || !sb) return;
@@ -819,7 +902,10 @@ function saleDialog(id) {
     const url = pickSaleUrl($('#sUrl', el).value), pr = $('#sPrice', el).value.trim(), err = $('#sErr', el);
     if (!url) { err.textContent = '没找到闲鱼链接，请在闲鱼商品页点「分享 → 复制链接」再粘贴'; return; }
     if (pr && !(parseFloat(pr) >= 0 && parseFloat(pr) <= 99999)) { err.textContent = '价格需要是 0–99999 的数字'; return; }
-    if (await setSale(id, true, url, pr ? +parseFloat(pr).toFixed(2) : null, kind)) { el.remove(); toast(KIND[kind].done); }
+    const btn = $('[type=submit]', el); btn.disabled = true; btn.textContent = '正在核对链接…'; err.textContent = '';
+    const safe = await vetSaleUrl(url); btn.disabled = false; btn.textContent = '保存';
+    if (!safe) { err.textContent = NOT_ITEM; return; }
+    if (await setSale(id, true, safe, pr ? +parseFloat(pr).toFixed(2) : null, kind)) { el.remove(); toast(KIND[kind].done); }
   };
   setTimeout(() => $('#sUrl', el).focus(), 50);
 }
@@ -987,6 +1073,8 @@ document.addEventListener('click', e => {
   const bd = e.target.closest('[data-board]'); if (bd) { closeDetail(); return loadCarToBoard(BY_ID.get(bd.dataset.board)); }
   const sh = e.target.closest('[data-share]'); if (sh) { const url = location.href.split('#')[0] + '#/car/' + sh.dataset.share; navigator.share ? navigator.share({ title: BY_ID.get(sh.dataset.share).name, url }).catch(() => {}) : copy(url); return; }
   const cp = e.target.closest('[data-copy]'); if (cp) return copy(cp.dataset.copy);
+  const gs = e.target.closest('[data-go-sale]'); if (gs) return goSaleDialog(gs.dataset.goSale);
+  const rs = e.target.closest('[data-report-sale]'); if (rs) return reportDialog(rs.dataset.reportSale);
   const se = e.target.closest('[data-sale-edit]'); if (se) return saleDialog(se.dataset.saleEdit);
   const so = e.target.closest('[data-sale-off]'); if (so) { const c = BY_ID.get(so.dataset.saleOff); if (confirm(kindOf(c || {}).offAsk)) setSale(so.dataset.saleOff, false); return; }
   const shelfBtn = e.target.closest('[data-shelf]'); if (shelfBtn) { const s = $('#' + shelfBtn.dataset.shelf); s.scrollBy({ left: shelfBtn.dataset.dir * s.clientWidth * .8, behavior: 'smooth' }); return; }
@@ -1085,7 +1173,7 @@ addEventListener('hashchange', () => { if (document.body.classList.contains('boa
 /* ---------- Supabase ---------- */
 const viewed = new Set();
 const fromRow = r => ({
-  id: r.id, name: r.name, brand: r.brand, model: r.model, scale: r.scale, wide: r.wide, wideLink: r.wide_link,
+  id: r.id, name: r.name, brand: r.brand, model: r.model, scale: r.scale, wide: r.wide, wideLink: safeWide(r.wide_link),
   len: num(r.len), wb: num(r.wb), ft: num(r.ft), rt: num(r.rt), cover: r.cover, thumb: r.thumb || r.cover, ratio: +r.ratio || 1.33,
   finished: r.finished, scan: r.scan, parts: r.parts || [], note: r.note, by: r.by_name, byId: r.by_id, avatar: r.avatar,
   views: r.views, likes: r.like_count, week: r.week, weekKey: r.week_key, time: +r.created_ms, comments: 0, status: r.status,
@@ -1605,7 +1693,7 @@ function submitPage() {
     <div class="form-card">
       <label class="switch-row"><span>宽体车壳</span><input type="checkbox" id="f-wide"><i class="switch"></i></label>
       <div id="wideBox" hidden>
-        <label class="f"><span>宽体购买链接</span><input id="f-link" maxlength="300" placeholder="淘宝/闲鱼链接（选填）"></label>
+        <label class="f"><span>宽体购买链接</span><input id="f-link" maxlength="600" placeholder="闲鱼、淘宝或天猫链接（选填）"></label>
         <div class="f"><span>宽体 3D 扫描图</span><div class="drop small-drop" id="scanDrop" tabindex="0" role="button"><input type="file" accept="image/*" id="fScan" hidden><div class="drop-empty"><b>＋</b><span>上传扫描图</span></div></div></div>
       </div>
     </div>
@@ -1663,10 +1751,17 @@ function submitPage() {
     if (!v('name')) return fail('请填写车壳名称', $('#f-name'));
     for (const [k, l, lo, hi] of [['wb', '轴距', 50, 300], ['ft', '前轮距', 30, 250], ['rt', '后轮距', 30, 250]]) { const n = parseFloat(v(k)); if (!(n >= lo && n <= hi)) return fail(`${l}需要填 ${lo}–${hi} 之间的数字`, $('#f-' + k)); }
     if (v('len') && !(parseFloat(v('len')) >= 50 && parseFloat(v('len')) <= 500)) return fail('车身长度需要在 50–500 mm', $('#f-len'));
-    const forSale = $('#f-sale').checked, saleUrl = forSale ? pickSaleUrl(v('saleurl')) : '', price = v('price');
-    if (forSale && !saleUrl) return fail('没找到闲鱼链接，请在闲鱼商品页点「分享 → 复制链接」再粘贴', $('#f-saleurl'));
+    const wideOn = $('#f-wide').checked, wideLink = wideOn ? pickSaleUrl(v('link')) : '';
+    if (wideOn && v('link') && !wideLink) return fail('宽体链接只支持闲鱼、淘宝、天猫', $('#f-link'));
+    const forSale = $('#f-sale').checked, rawSaleUrl = forSale ? pickSaleUrl(v('saleurl')) : '', price = v('price');
+    if (forSale && !rawSaleUrl) return fail('没找到闲鱼链接，请在闲鱼商品页点「分享 → 复制链接」再粘贴', $('#f-saleurl'));
     if (forSale && price && !(parseFloat(price) >= 0 && parseFloat(price) <= 99999)) return fail('价格需要是 0–99999 的数字', $('#f-price'));
     err.textContent = ''; btn.disabled = true;
+    let saleUrl = '';
+    if (forSale) {
+      const label = btn.textContent; btn.textContent = '正在核对链接…'; saleUrl = await vetSaleUrl(rawSaleUrl); btn.textContent = label;
+      if (!saleUrl) { btn.disabled = false; return fail(NOT_ITEM, $('#f-saleurl')); }
+    }
     const total = 2 + (files.finished ? 1 : 0) + ($('#f-wide').checked && files.scan ? 1 : 0) + files.parts.length; let done = 0;
     const step = () => { btn.textContent = `正在上传图片 ${++done}/${total}…`; };
     try {
@@ -1678,7 +1773,7 @@ function submitPage() {
       const scan = $('#f-wide').checked && files.scan ? await one(files.scan) : '';
       const parts = []; for (const f of files.parts) parts.push(await one(f));
       btn.textContent = '正在发布…';
-      const payload = { name: v('name'), brand, model: $('#f-model').value, wb: v('wb'), ft: v('ft'), rt: v('rt'), len: v('len'), wide: $('#f-wide').checked, wideLink: v('link'), note: v('note'), by: myName(), forSale, saleUrl, saleKind, salePrice: forSale && price ? +parseFloat(price).toFixed(2) : '', cover, thumb, ratio: +(big.w / big.h).toFixed(3), finished, scan, parts };
+      const payload = { name: v('name'), brand, model: $('#f-model').value, wb: v('wb'), ft: v('ft'), rt: v('rt'), len: v('len'), wide: wideOn, wideLink, note: v('note'), by: myName(), forSale, saleUrl, saleKind, salePrice: forSale && price ? +parseFloat(price).toFixed(2) : '', cover, thumb, ratio: +(big.w / big.h).toFixed(3), finished, scan, parts };
       const { data: id, error } = await sb.rpc('cs_add_car', { p: payload, p_token: TOKEN });
       if (error) throw new Error(error.message);
       myCars.add(id);
