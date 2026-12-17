@@ -1091,3 +1091,10 @@ details.fine p{margin:10px 0;line-height:1.7;max-width:60em}
 .gate-btns .btn{height:40px;padding:0 18px}
 
 @media (display-mode: standalone) and (any-pointer:coarse), (display-mode: standalone) and (hover:none){:root{--navh:calc(76px + env(safe-area-inset-top))}.nav{padding-top:calc(env(safe-area-inset-top) + 12px)}}
+/* Board fullscreen fallback (iPhone, home-screen apps): the card covers the screen */
+body.board-max .nav,body.board-max .tabbar,body.board-max .install-bar{display:none!important}
+body.board-max .board-wrap{z-index:85!important}
+.bench .board-card.max,.board-card.max{position:fixed;inset:0;z-index:85;width:100vw;height:100vh;height:100dvh;min-height:0;max-height:none;margin:0;border:0;border-radius:0}
+.bench .board-card.max canvas,.board-card.max canvas{width:100%;height:100%;min-height:0;max-height:none}
+.board-card.max .board-bar{top:calc(12px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right))}
+.board-card:fullscreen .board-bar{top:calc(12px + env(safe-area-inset-top))}

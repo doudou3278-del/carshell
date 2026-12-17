@@ -58,6 +58,7 @@ const I = {
   share: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
   sliders: '<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
   expand: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  shrink: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   fish: '<svg viewBox="0 0 24 24"><path d="M3 12c3-5 9-6.5 13-3l4-3v12l-4-3c-4 3.5-10 2-13-3z"/><circle cx="9" cy="11" r="1"/></svg>',
   tag: '<svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>'
@@ -490,7 +491,7 @@ function setup() {
   bindAkm();
   bindRig();
   renderTune();
-  $('#fsBtn').onclick = () => { const el = $('#boardCard'); document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.().catch(() => toast('当前浏览器不支持全屏')); };
+  $('#fsBtn').onclick = toggleBoardFull;
   drawBoard();
 }
 /* ---------- 比例 / 起步设定 / 症状诊断 / 车壳适配 ---------- */
@@ -1053,7 +1054,33 @@ function parallax() {
 }
 addEventListener('scroll', () => $('#nav').classList.toggle('scrolled', scrollY > 8), { passive: true });
 addEventListener('resize', () => { drawBoard(); renderAkmChart(); moveSeg($('#sortSeg')); moveNavInd(); });
-document.addEventListener('fullscreenchange', () => setTimeout(drawBoard, 60));
+// Board fullscreen: real Fullscreen API where it works (desktop, iPad Safari); otherwise — iPhone, and
+// iPad/Android home-screen apps where the API is missing or refused — the card fills the screen with CSS.
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+const boardIsFull = () => !!fsEl() || !!$('#boardCard')?.classList.contains('max');
+function syncFsBtn() {
+  const b = $('#fsBtn'); if (!b) return;
+  const on = boardIsFull(); b.innerHTML = on ? I.shrink : I.expand; b.setAttribute('aria-label', on ? '退出全屏' : '全屏');
+  setTimeout(drawBoard, 60);
+}
+function setBoardMax(on) {
+  const el = $('#boardCard'); if (!el) return;
+  el.classList.toggle('max', on); document.body.classList.toggle('board-max', on); document.body.classList.toggle('locked', on);
+  syncFsBtn();
+}
+function toggleBoardFull() {
+  const el = $('#boardCard'); if (!el) return;
+  if (fsEl()) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  if (el.classList.contains('max')) return setBoardMax(false);
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  const can = req && (document.fullscreenEnabled || document.webkitFullscreenEnabled) && !matchMedia('(display-mode: standalone)').matches;
+  if (!can) return setBoardMax(true);
+  try { const p = req.call(el); p?.catch?.(() => setBoardMax(true)); } catch { setBoardMax(true); }
+}
+document.addEventListener('fullscreenchange', syncFsBtn);
+document.addEventListener('webkitfullscreenchange', syncFsBtn);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#boardCard')?.classList.contains('max')) setBoardMax(false); });
+addEventListener('hashchange', () => { if (document.body.classList.contains('board-max')) { document.body.classList.remove('board-max', 'locked'); } });
 
 /* ---------- Supabase ---------- */
 const viewed = new Set();
