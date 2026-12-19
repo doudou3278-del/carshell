@@ -50,163 +50,207 @@ function geometry(width, height, scale, values) {
 function draw(ctx, width, height, scale, values, calibrated, reference, steering, transparentBackground, lineColors, extra) {
   extra = extra || {}
   var tireW = extra.tire && extra.tire.w > 0 ? extra.tire.w : 8, tireD = extra.tire && extra.tire.d > 0 ? extra.tire.d : 24
-  var hw = tireW / 2, hd = tireD / 2
+  var hw = tireW / 2, hd = tireD / 2, focus = extra.focus || ''
   var colors = normalizeColors(lineColors)
-  if (steering) values = Object.assign({}, values, { frontTrack: steering.track })
   var g = geometry(width, height, scale, values)
-  var cx = g.centerX, cy = g.centerY
+  var cx = g.centerX, cy = g.centerY, sx = scale.x, sy = scale.y
+  var ACC = '#00ff66', AMB = '#ffc66d', DIM = 'rgba(200,255,217,.55)', FONT = '-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif'
+  var X = function(mm) { return cx + mm * sx }, Y = function(mm) { return cy + mm * sy }
   if (transparentBackground) ctx.clearRect(0, 0, width, height)
-  else { ctx.fillStyle = '#080b0a'; ctx.fillRect(0, 0, width, height) }
+  else {
+    ctx.fillStyle = '#070a09'; ctx.fillRect(0, 0, width, height)
+    var vg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(width, height) * .7)
+    vg.addColorStop(0, 'rgba(0,255,102,.045)'); vg.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, width, height)
+  }
   function line(x1, y1, x2, y2, color, weight) {
     ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = weight || 1
     ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke()
   }
-  function text(value, x, y, color, align) {
-    ctx.font = '11px sans-serif'; ctx.fillStyle = color || '#8a9a8a'
-    ctx.textAlign = align || 'left'; ctx.fillText(value, x, y)
+  function text(value, x, y, color, align, size, weight) {
+    ctx.font = (weight || 400) + ' ' + (size || 11) + 'px ' + FONT; ctx.fillStyle = color || '#7d8f82'
+    ctx.textAlign = align || 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(value, x, y)
   }
-  // Batch the grid into two strokes instead of stroking every millimetre line.
+  function pill(value, x, y, color, on) {
+    ctx.font = (on ? 600 : 500) + ' ' + (on ? 13 : 11) + 'px ' + FONT
+    var w = ctx.measureText(value).width + (on ? 16 : 12), h = on ? 22 : 18
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2); else ctx.rect(x - w / 2, y - h / 2, w, h)
+    ctx.fillStyle = on ? color : 'rgba(7,10,9,.82)'; ctx.fill()
+    if (!on) { ctx.strokeStyle = 'rgba(255,255,255,.1)'; ctx.lineWidth = 1; ctx.stroke() }
+    ctx.fillStyle = on ? '#000' : color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(value, x, y + .5); ctx.textBaseline = 'alphabetic'
+  }
+  function glow(on, color, fn) { ctx.save(); if (on) { ctx.shadowColor = color; ctx.shadowBlur = 12 } fn(); ctx.restore() }
+  // Grid: 1 mm minor, 10 mm major, batched into two strokes.
   var labels = []
   ;[false, true].forEach(function(major) {
-    ctx.beginPath()
-    ctx.strokeStyle = major ? colors.major : colors.minor
-    ctx.lineWidth = major ? 1 : 0.5
-    for (var mmX = Math.ceil(-cx / scale.x); mmX <= (width - cx) / scale.x; mmX++) {
+    ctx.beginPath(); ctx.strokeStyle = major ? colors.major : colors.minor; ctx.lineWidth = major ? 1 : 0.5
+    if (!major && sx < 2.2) return
+    for (var mmX = Math.ceil(-cx / sx); mmX <= (width - cx) / sx; mmX++) {
       if ((mmX % 10 === 0) !== major) continue
-      var x = cx + mmX * scale.x
-      ctx.moveTo(x, 0); ctx.lineTo(x, height)
-      if (major && x > 28 && x < width - 28) labels.push([String(mmX / 10), x + 3, 28])
+      var x = cx + mmX * sx; ctx.moveTo(x, 0); ctx.lineTo(x, height)
+      if (major && x > 28 && x < width - 28 && mmX && mmX % (10 * sx < 26 ? 20 : 10) === 0) labels.push([String(mmX / 10), x + 3, height - 8])
     }
-    for (var mmY = Math.ceil(-cy / scale.y); mmY <= (height - cy) / scale.y; mmY++) {
+    for (var mmY = Math.ceil(-cy / sy); mmY <= (height - cy) / sy; mmY++) {
       if ((mmY % 10 === 0) !== major) continue
-      var y = cy + mmY * scale.y
-      ctx.moveTo(0, y); ctx.lineTo(width, y)
-      if (major && y > 40 && y < height - 20) labels.push([String(-mmY / 10), 6, y - 4])
+      var y = cy + mmY * sy; ctx.moveTo(0, y); ctx.lineTo(width, y)
     }
     ctx.stroke()
   })
-  labels.forEach(function(label) { text(label[0], label[1], label[2]) })
-  ctx.setLineDash([6, 5])
-  line(cx, 0, cx, height, colors.guides)
-  line(0, cy, width, cy, colors.guides)
-  ctx.setLineDash([])
-  text('cm', 7, 14, colors.guides)
-  text('车头 ↑', cx + 12, 48, colors.guides)
-  function axle(front, track, toe) {
-    var yy = cy + (front ? -1 : 1) * g.wheelbasePx / 2
-    var half = track * scale.x / 2
-    line(cx - half, yy, cx + half, yy, colors.guides, 1.5)
-    text((front ? '前轮距 ' : '后轮距 ') + track + ' mm', cx, yy - 12, '#c8ffd9', 'center')
-    ;[-1, 1].forEach(function(side) {
-      var xx = cx + side * half
-      line(xx - 5, yy, xx + 5, yy, '#567060', 1)
-      line(xx, yy - 5, xx, yy + 5, '#567060', 1)
-      // Toe is computed in physical coordinates so anisotropic calibration preserves angles.
-      var angle = (front && steering ? (side === -1 ? steering.left : steering.right) : toe * side) * Math.PI / 180
-      if (front && steering && steering.showScale) {
-        // Protractor marks rotate in physical space before independent axis calibration.
-        for (var degree = -85; degree <= 85; degree += 5) {
-          var r = degree * Math.PI / 180, outer = 28, inner = degree % 10 === 0 ? 25 : 26.5
-          line(xx - Math.sin(r) * inner * scale.x, yy - Math.cos(r) * inner * scale.y,
-            xx - Math.sin(r) * outer * scale.x, yy - Math.cos(r) * outer * scale.y, '#496653', 0.8)
-          if (degree % 30 === 0) text(String(degree) + '°', xx - Math.sin(r) * 32 * scale.x,
-            yy - Math.cos(r) * 32 * scale.y, '#789481', 'center')
-        }
-      }
-      if (front && steering && steering.target) {
-        var neutral = toe * side * Math.PI / 180
-        ctx.setLineDash([4, 4])
-        line(xx - Math.sin(neutral) * 22 * scale.x, yy - Math.cos(neutral) * 22 * scale.y,
-          xx + Math.sin(neutral) * 22 * scale.x, yy + Math.cos(neutral) * 22 * scale.y, colors.reference, 1)
-        ctx.setLineDash([])
-      }
-      // Tire outlines are visual direction guides; rotate in mm before X/Y calibration.
-      var corners = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(function(point) {
-        return [xx + (point[0] * Math.cos(angle) + point[1] * Math.sin(angle)) * scale.x,
-          yy + (-point[0] * Math.sin(angle) + point[1] * Math.cos(angle)) * scale.y]
-      })
-      corners.forEach(function(point, index) {
-        var next = corners[(index + 1) % corners.length]
-        line(point[0], point[1], next[0], next[1], colors.wheels, front && steering ? 2.5 : 1.5)
-      })
-      var dx = Math.sin(angle) * (hd + 10) * scale.x
-      var dy = Math.cos(angle) * (hd + 10) * scale.y
-      line(xx - dx, yy - dy, xx + dx, yy + dy, colors.guides, 2)
+  labels.forEach(function(l) { text(l[0], l[1], l[2], '#3d5446', 'left', 10) })
+  text('cm', 8, height - 8, '#3d5446', 'left', 10)
+  ctx.setLineDash([2, 6]); line(cx, 0, cx, height, 'rgba(0,255,102,.22)'); ctx.setLineDash([])
+  var fy = -values.wheelbase / 2, ry = values.wheelbase / 2
+  var fx = values.frontTrack / 2, rx = values.rearTrack / 2
+
+  // ----- shell silhouette (under the wheels) -----
+  var sh = extra.shell
+  if (sh && sh.wb > 0) {
+    var aF = (sh.ft > 0 ? sh.ft : values.frontTrack) / 2, aR = (sh.rt > 0 ? sh.rt : values.rearTrack) / 2
+    var sfy = -sh.wb / 2, sry = sh.wb / 2
+    var len = sh.len > sh.wb + 20 ? sh.len : sh.wb + 2.4 * tireD + 20
+    var over = len - sh.wb, nose = sfy - over * .52, tail = sry + over * .48
+    var wF = aF + hw + 2.5, wR = aR + hw + 2.5, waist = Math.min(wF, wR) - 2.2, arch = hd + 4
+    // Right half, nose → tail; mirrored for the left.
+    var half = [[0, nose], [wF * .55, nose + .6], [wF - 3, nose + over * .16], [wF - 1.2, sfy - arch - 1],
+      [wF, sfy - arch * .55], [wF, sfy + arch * .55], [wF - 1.2, sfy + arch + 1], [waist, sfy + arch + 8],
+      [waist, sry - arch - 8], [wR - 1.2, sry - arch - 1], [wR, sry - arch * .55], [wR, sry + arch * .55],
+      [wR - 1.2, sry + arch + 1], [wR - 2.5, tail - 4], [wR * .6, tail], [0, tail]]
+    var pts = half.concat(half.slice(1, -1).reverse().map(function(p) { return [-p[0], p[1]] }))
+    ctx.beginPath()
+    pts.forEach(function(p, i) {
+      var q = pts[(i + 1) % pts.length], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2
+      if (!i) ctx.moveTo(X(mx), Y(my)); else ctx.quadraticCurveTo(X(p[0]), Y(p[1]), X(mx), Y(my))
     })
-  }
-  axle(true, values.frontTrack, values.frontToe)
-  axle(false, values.rearTrack, values.rearToe)
-  // Separate end views: camber is a tilt in the vertical plane, never plan-view yaw.
-  // These 24mm guides use the existing physical scale, with illustrative spacing.
-  ;[true, false].forEach(function(front) {
-    var camber = Number(front ? values.frontCamber : values.rearCamber) || 0
-    var yy = cy + (front ? -1 : 1) * g.wheelbasePx / 2 + (front ? 1 : -1) * Math.min(25, values.wheelbase / 5) * scale.y
-    text((front ? '前' : '后') + ' Camber ' + camber + '° · 端视', cx, yy - 15 * scale.y, '#c8ffd9', 'center')
-    ;[-1, 1].forEach(function(side) {
-      var xx = cx + side * 12 * scale.x, r = side * camber * Math.PI / 180
-      ctx.setLineDash([3, 3])
-      line(xx, yy - 12 * scale.y, xx, yy + 12 * scale.y, colors.reference, 0.8)
-      ctx.setLineDash([])
-      line(xx + Math.sin(r) * 12 * scale.x, yy - Math.cos(r) * 12 * scale.y,
-        xx - Math.sin(r) * 12 * scale.x, yy + Math.cos(r) * 12 * scale.y, colors.wheels, 2)
-    })
-  })
-  if (steering && extra.akmLines && (Math.abs(steering.left) >= 1 || Math.abs(steering.right) >= 1)) {
-    // Ackermann diagram: from each front wheel centre along its axle line to the rear-axle line (all in mm).
-    var L = values.wheelbase, T = values.frontTrack, rearY = cy + g.wheelbasePx / 2, frontY = cy - g.wheelbasePx / 2
-    var hits = []
-    ;[[-1, steering.left], [1, steering.right]].forEach(function(pair) {
-      var a = pair[1] * Math.PI / 180
-      if (Math.abs(pair[1]) < 0.5) return
-      var xm = pair[0] * T / 2, hit = xm - L / Math.tan(a)
-      if (!isFinite(hit) || Math.abs(hit) > 4000) return
-      var inner = (pair[1] > 0) === (pair[0] < 0)
-      var color = inner ? colors.guides : '#64d2ff'
-      ctx.setLineDash([2, 4]); line(cx + xm * scale.x, frontY, cx + hit * scale.x, rearY, color, 1.2); ctx.setLineDash([])
-      ctx.beginPath(); ctx.fillStyle = color; ctx.arc(cx + hit * scale.x, rearY, 3.5, 0, Math.PI * 2); ctx.fill()
-      hits.push(hit)
-    })
-    if (hits.length) {
-      var lo = Math.min.apply(null, hits.concat([-values.rearTrack / 2])), hi = Math.max.apply(null, hits.concat([values.rearTrack / 2]))
-      ctx.setLineDash([6, 4]); line(cx + lo * scale.x, rearY, cx + hi * scale.x, rearY, 'rgba(200,255,217,.35)', 1); ctx.setLineDash([])
-    }
-    hits.forEach(function(h) {
-      var px = cx + h * scale.x
-      if (px < 8 || px > width - 8) text((px < 8 ? '← ' : '') + '转向中心在 ' + Math.abs(h).toFixed(0) + ' mm 外' + (px > width - 8 ? ' →' : ''), px < 8 ? 10 : width - 10, rearY - 8, '#789481', px < 8 ? 'left' : 'right')
-    })
-    if (hits.length === 2) {
-      var mid = Math.max(90, Math.min(width - 90, cx + (hits[0] + hits[1]) / 2 * scale.x))
-      text('转向中心错位 ' + Math.abs(hits[1] - hits[0]).toFixed(1) + ' mm', mid, rearY + 20, '#c8ffd9', 'center')
-    }
-  }
-  if (extra.shell && extra.shell.wb > 0) {
-    // Body arch centres (measured at the wheel arches) drawn over the chassis wheels.
-    var sh = extra.shell, arch = '#ffc66d'
-    ;[[true, sh.ft], [false, sh.rt]].forEach(function(pair) {
-      if (!(pair[1] > 0)) return
-      var yy = cy + (pair[0] ? -1 : 1) * sh.wb * scale.y / 2
+    var p0 = pts[0], p1 = pts[1]; ctx.quadraticCurveTo(X(p0[0]), Y(p0[1]), X((p0[0] + p1[0]) / 2), Y((p0[1] + p1[1]) / 2))
+    ctx.closePath()
+    var sg = ctx.createLinearGradient(0, Y(nose), 0, Y(tail))
+    sg.addColorStop(0, 'rgba(255,198,109,.13)'); sg.addColorStop(1, 'rgba(255,198,109,.04)')
+    ctx.fillStyle = sg; ctx.fill(); ctx.strokeStyle = 'rgba(255,198,109,.8)'; ctx.lineWidth = 1.3; ctx.stroke()
+    // Greenhouse + windscreen hint.
+    var gw = waist * .68, gt = sfy + sh.wb * .22, gb = sry - sh.wb * .12
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(X(-gw), Y(gt), gw * 2 * sx, (gb - gt) * sy, 6 * sx); else ctx.rect(X(-gw), Y(gt), gw * 2 * sx, (gb - gt) * sy)
+    ctx.strokeStyle = 'rgba(255,198,109,.28)'; ctx.lineWidth = 1; ctx.stroke()
+    line(X(-gw * .9), Y(gt + 9), X(gw * .9), Y(gt + 9), 'rgba(255,198,109,.22)', 1)
+    // Arch openings: corner brackets + centre mark + per-side offset tag.
+    ;[[sfy, aF, fx], [sry, aR, rx]].forEach(function(t) {
       ;[-1, 1].forEach(function(side) {
-        var xx = cx + side * pair[1] * scale.x / 2, rx = (hw + 3) * scale.x, ry = (hd + 3) * scale.y
-        ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.strokeStyle = arch; ctx.lineWidth = 1.5
-        if (ctx.ellipse) ctx.ellipse(xx, yy, rx, ry, 0, 0, Math.PI * 2); else ctx.rect(xx - rx, yy - ry, rx * 2, ry * 2)
-        ctx.stroke(); ctx.setLineDash([])
-        line(xx - 4, yy, xx + 4, yy, arch, 1); line(xx, yy - 4, xx, yy + 4, arch, 1)
+        var ax = side * t[1], ay = t[0], bw = hw + 2.5, bh = hd + 2.5, k = Math.min(4, bh * .45)
+        ctx.strokeStyle = AMB; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath()
+        ;[[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(c) {
+          var px = ax + c[0] * bw, py = ay + c[1] * bh
+          ctx.moveTo(X(px - c[0] * k), Y(py)); ctx.lineTo(X(px), Y(py)); ctx.lineTo(X(px), Y(py - c[1] * k))
+        })
+        ctx.stroke(); ctx.lineCap = 'butt'
+        line(X(ax) - 3, Y(ay), X(ax) + 3, Y(ay), AMB, 1); line(X(ax), Y(ay) - 3, X(ax), Y(ay) + 3, AMB, 1)
+        var d = Math.round((t[2] - t[1]) * 10) / 10, ok = Math.abs(d) <= .5
+        var tx = X(ax + side * (bw + 3)) + side * 22, tyy = Y(ay)
+        if (tx > 24 && tx < width - 24) pill(ok ? '✓ 对正' : (d > 0 ? '凸 ' : '缩 ') + Math.abs(d) + 'mm', tx, tyy, ok ? ACC : AMB, false)
       })
     })
-    text('车壳轮眉' + (sh.name ? '：' + sh.name : ''), cx, cy - sh.wb * scale.y / 2 - hd * scale.y - 22, arch, 'center')
+    if (Math.abs(sh.wb - values.wheelbase) > 1) {
+      var dw = Math.round((values.wheelbase - sh.wb) * 10) / 10
+      pill('车壳轴距 ' + sh.wb + ' · 底盘' + (dw > 0 ? '长 ' : '短 ') + Math.abs(dw) + 'mm', cx, Math.min(height - 22, Y(tail) + 16), AMB, false)
+    }
   }
-  if (Number(values.caster)) text('Caster ' + values.caster + '°', cx + 12, cy + 28, '#c8ffd9')
-  text('轴距 ' + values.wheelbase + ' mm', cx + 12, cy - 10, '#c8ffd9')
-  text(steering ? (steering.sourceText || (steering.target ? '目标轮廓' : '转向参考')) + '：左 ' + steering.left + '° / 右 ' + steering.right + '°（含前束）' : '前束参考：前 ' + values.frontToe + '° / 后 ' + values.rearToe + '°', cx + 12, cy + 12)
-  if (!calibrated) text('未校准 · 网格尺寸仅为示意', width / 2, height - 18, '#ffc66d', 'center')
+
+  // ----- axle lines & dimension lines -----
+  function dimH(y, half, label, on) {
+    var col = on ? ACC : 'rgba(0,255,102,.45)'
+    glow(on, ACC, function() {
+      line(X(-half), Y(y), X(half), Y(y), col, on ? 2 : 1)
+      ;[-1, 1].forEach(function(s) { line(X(s * half), Y(y) - 5, X(s * half), Y(y) + 5, col, on ? 2 : 1) })
+    })
+    pill(label, cx, Y(y), on ? ACC : DIM, on)
+  }
+  var ft = values.frontTrack, rt = values.rearTrack
+  dimH(fy, fx, '前轮距 ' + ft, focus === 'frontTrack')
+  dimH(ry, rx, '后轮距 ' + rt, focus === 'rearTrack')
+  // Wheelbase: dimension line just outside the wider axle on the right.
+  var wbX = Math.max(fx, rx) + hw + 9, wOn = focus === 'wheelbase', wc = wOn ? ACC : 'rgba(0,255,102,.45)'
+  if (X(wbX) > width - 30) wbX = (width - 30 - cx) / sx
+  glow(wOn, ACC, function() {
+    line(X(wbX), Y(fy), X(wbX), Y(ry), wc, wOn ? 2 : 1)
+    ;[fy, ry].forEach(function(y) { line(X(wbX) - 5, Y(y), X(wbX) + 5, Y(y), wc, wOn ? 2 : 1) })
+  })
+  ctx.save(); ctx.translate(X(wbX), cy); ctx.rotate(-Math.PI / 2); pill('轴距 ' + values.wheelbase, 0, 0, wOn ? ACC : DIM, wOn); ctx.restore()
+
+  // ----- wheels -----
+  function wheel(front, side) {
+    var xx = side * (front ? fx : rx), yy = front ? fy : ry
+    var toe = front ? values.frontToe : values.rearToe, a = toe * side * Math.PI / 180
+    var on = focus === (front ? 'frontToe' : 'rearToe')
+    var P = function(u, v) { return [X(xx + u * Math.cos(a) + v * Math.sin(a)), Y(yy - u * Math.sin(a) + v * Math.cos(a))] }
+    // Straight-ahead reference + angle wedge when toe is focused.
+    if (on || Math.abs(toe) >= .1) {
+      ctx.setLineDash([3, 4]); line(X(xx), Y(yy - hd - 9), X(xx), Y(yy + hd + 9), on ? 'rgba(255,255,255,.5)' : 'rgba(255,255,255,.16)', 1); ctx.setLineDash([])
+    }
+    if (on && Math.abs(toe) >= .1) {
+      var r0 = (hd + 7) * Math.min(sx, sy)
+      ctx.beginPath(); ctx.moveTo(X(xx), Y(yy)); ctx.arc(X(xx), Y(yy), r0, -Math.PI / 2, -Math.PI / 2 - a, a > 0); ctx.closePath()
+      ctx.fillStyle = 'rgba(0,255,102,.18)'; ctx.fill()
+    }
+    var r = Math.min(hw, 2.2)
+    ctx.save()
+    ctx.translate(X(xx), Y(yy)); ctx.scale(sx, sy); ctx.rotate(-a)
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-hw, -hd, tireW, tireD, r); else ctx.rect(-hw, -hd, tireW, tireD)
+    var tg = ctx.createLinearGradient(-hw, 0, hw, 0)
+    tg.addColorStop(0, '#1a201d'); tg.addColorStop(.5, on ? '#23412f' : '#28302c'); tg.addColorStop(1, '#1a201d')
+    ctx.fillStyle = tg; ctx.fill()
+    ctx.lineWidth = (on ? 2.2 : 1.4) / Math.min(sx, sy); ctx.strokeStyle = on ? ACC : '#e9f1eb'
+    if (on) { ctx.shadowColor = ACC; ctx.shadowBlur = 10 }
+    ctx.stroke(); ctx.shadowBlur = 0
+    ctx.beginPath(); ctx.lineWidth = .6 / Math.min(sx, sy); ctx.strokeStyle = 'rgba(255,255,255,.18)'
+    for (var t = -hd + 3; t < hd - 1; t += 3) { ctx.moveTo(-hw + 1.2, t); ctx.lineTo(hw - 1.2, t) }
+    ctx.stroke()
+    ctx.restore()
+    // Heading needle through the tyre.
+    var n1 = P(0, -hd - 6), n2 = P(0, hd + 6)
+    line(n1[0], n1[1], n2[0], n2[1], on ? ACC : 'rgba(0,255,102,.7)', on ? 2 : 1.3)
+    ctx.beginPath(); ctx.fillStyle = on ? ACC : '#9fdcb4'; ctx.arc(X(xx), Y(yy), 2.2, 0, Math.PI * 2); ctx.fill()
+    if (on) {
+      var lab = (toe > 0 ? '+' : '') + toe + '°', ly = Y(yy - hd) - 16
+      pill(lab, X(xx), ly, ACC, true)
+    }
+  }
+  ;[true, false].forEach(function(front) { wheel(front, -1); wheel(front, 1) })
+
+  // ----- camber end views (between the wheels, just inside each axle) -----
+  ;[true, false].forEach(function(front) {
+    var camber = Number(front ? values.frontCamber : values.rearCamber) || 0, on = focus === (front ? 'frontCamber' : 'rearCamber')
+    if (!on && !camber) return
+    var yy = (front ? fy : ry) + (front ? 1 : -1) * Math.min(28, values.wheelbase / 4.2)
+    var gap = Math.min(16, (front ? fx : rx) * .42), ground = yy + hd * .55
+    var col = on ? ACC : 'rgba(200,255,217,.5)'
+    line(X(-gap - hw - 5), Y(ground), X(gap + hw + 5), Y(ground), 'rgba(255,255,255,.2)', 1)
+    ;[-1, 1].forEach(function(side) {
+      var ang = side * camber * Math.PI / 180, h = hd * .55 * 2
+      ctx.save(); ctx.translate(X(side * gap), Y(ground)); ctx.scale(sx, sy); ctx.rotate(ang)
+      ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-hw * .8, -h, hw * 1.6, h, 1.5); else ctx.rect(-hw * .8, -h, hw * 1.6, h)
+      ctx.fillStyle = on ? 'rgba(0,255,102,.16)' : 'rgba(255,255,255,.05)'; ctx.fill()
+      ctx.lineWidth = (on ? 1.8 : 1.1) / Math.min(sx, sy); ctx.strokeStyle = col; ctx.stroke(); ctx.restore()
+      ctx.setLineDash([2, 3]); line(X(side * gap), Y(ground), X(side * gap), Y(ground - h - 2), 'rgba(255,255,255,.22)', 1); ctx.setLineDash([])
+    })
+    text((front ? '前' : '后') + '外倾 ' + (camber > 0 ? '+' : '') + camber + '°', cx, Y(ground) + 14, col, 'center', on ? 12 : 10, on ? 600 : 400)
+  })
+
+  // ----- caster side view (centre) -----
+  var cas = Number(values.caster) || 0
+  if (cas || focus === 'caster') {
+    var on = focus === 'caster', col = on ? ACC : 'rgba(200,255,217,.5)', R = Math.min(9, values.wheelbase / 10) * Math.min(sx, sy)
+    var ccx = cx, ccy = cy - 6
+    ctx.beginPath(); ctx.arc(ccx, ccy, R, 0, Math.PI * 2); ctx.strokeStyle = col; ctx.lineWidth = on ? 1.8 : 1; ctx.stroke()
+    line(ccx - R * 1.6, ccy + R, ccx + R * 1.6, ccy + R, 'rgba(255,255,255,.2)', 1)
+    ctx.setLineDash([2, 3]); line(ccx, ccy + R, ccx, ccy - R * 1.9, 'rgba(255,255,255,.25)', 1); ctx.setLineDash([])
+    var ca = cas * Math.PI / 180
+    glow(on, ACC, function() { line(ccx - Math.sin(ca) * R * -0.4, ccy + R * 1.05, ccx + Math.sin(ca) * R * 2.2, ccy - Math.cos(ca) * R * 2, col, on ? 2.2 : 1.4) })
+    text('主销后倾 ' + cas + '°', ccx, ccy + R + 15, col, 'center', on ? 12 : 10, on ? 600 : 400)
+    text('← 车头', ccx - R * 1.6, ccy - R * 1.2, 'rgba(200,255,217,.35)', 'left', 9)
+  }
+  text('车头 ↑', cx + 8, 18, 'rgba(0,255,102,.6)', 'left', 11, 500)
   if (reference) {
-    var rx = 40, ry = 64
-    line(rx, ry, rx + reference.x, ry, colors.reference, 1)
-    line(rx, ry, rx, ry + reference.y, colors.reference, 1)
-    ;[rx, rx + reference.x].forEach(function(x) { line(x, ry - 7, x, ry + 7, colors.reference, 1) })
-    ;[ry, ry + reference.y].forEach(function(y) { line(rx - 7, y, rx + 7, y, colors.reference, 1) })
-    text('5 cm', rx + reference.x / 2, ry - 12, colors.reference, 'center')
-    text('5 cm', rx + 10, ry + reference.y / 2, colors.reference)
+    var rx0 = 40, ry0 = 64
+    line(rx0, ry0, rx0 + reference.x, ry0, colors.reference, 1)
+    line(rx0, ry0, rx0, ry0 + reference.y, colors.reference, 1)
   }
   return g
 }

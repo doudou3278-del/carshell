@@ -424,96 +424,210 @@ let board = SetupBoard.validate(store.get('board', DEFAULT_BOARD)) || { ...DEFAU
 let boardCar = store.get('boardCar', null);
 let cal = store.get('calibration', null);
 const screenKey = () => [screen.width, screen.height, devicePixelRatio].join('x');
+// [key, label, min, max, step, unit, group, short label, English]
 const CTL = [
-  ['wheelbase', '轴距', 50, 300, 0.5, 'mm'], ['frontTrack', '前轮距', 30, 250, 0.5, 'mm'], ['rearTrack', '后轮距', 30, 250, 0.5, 'mm'],
-  ['frontToe', '前束（前）', -5, 5, 0.5, '°'], ['rearToe', '前束（后）', -10, 10, 0.5, '°'], ['frontCamber', '外倾（前）', -20, 20, 0.5, '°'], ['rearCamber', '外倾（后）', -20, 20, 0.5, '°'],
-  ['caster', '主销后倾 Caster', 0, 25, 0.5, '°']
+  ['wheelbase', '轴距', 50, 300, 0.5, 'mm', 'size', '轴距', 'Wheelbase'], ['frontTrack', '前轮距', 30, 250, 0.5, 'mm', 'size', '前轮距', 'Front track'], ['rearTrack', '后轮距', 30, 250, 0.5, 'mm', 'size', '后轮距', 'Rear track'],
+  ['frontToe', '前束（前）', -5, 5, 0.5, '°', 'front', '前束', 'Toe'], ['frontCamber', '外倾（前）', -20, 20, 0.5, '°', 'front', '外倾', 'Camber'], ['caster', '主销后倾', 0, 25, 0.5, '°', 'front', '后倾', 'Caster'],
+  ['rearToe', '前束（后）', -10, 10, 0.5, '°', 'rear', '后束', 'Toe'], ['rearCamber', '外倾（后）', -20, 20, 0.5, '°', 'rear', '外倾', 'Camber']
 ];
+const CTL_BY = Object.fromEntries(CTL.map(c => [c[0], c]));
+const TITLES = { wheelbase: '轴距', frontTrack: '前轮距', rearTrack: '后轮距', frontToe: '前束', frontCamber: '前轮外倾', caster: '主销后倾', rearToe: '后束', rearCamber: '后轮外倾' };
+const GROUPS = [['size', '尺寸'], ['front', '前轮'], ['rear', '后轮']];
+const QUICK = {
+  frontToe: [[-1, '外八 1°'], [0, '平行'], [1, '内八 1°']], rearToe: [[0, '平行'], [2, '内八 2°'], [3, '内八 3°']],
+  frontCamber: [[0, '0°'], [-3, '−3°'], [-5, '−5°']], rearCamber: [[0, '0°'], [-2, '−2°'], [-3, '−3°']], caster: [[0, '0°'], [6, '6°'], [8, '8°'], [10, '10°']]
+};
+let focusK = CTL_BY[store.get('focusK')] ? store.get('focusK') : 'wheelbase';
+const hintOf = (k, v) => (k === 'frontToe' || k === 'rearToe') ? (v > 0 ? '内八' : v < 0 ? '外八' : '平行') : (k === 'frontCamber' || k === 'rearCamber') ? (v < 0 ? '负' : v > 0 ? '正' : '') : '';
+const fmtVal = (k, v) => `${v > 0 && CTL_BY[k][5] === '°' && k !== 'caster' ? '+' : ''}${v}`;
 function valHtml(k) {
-  const v = board[k], u = CTL.find(c => c[0] === k)[5];
-  let hint = '';
-  if (k === 'frontToe' || k === 'rearToe') hint = v > 0 ? '内八' : v < 0 ? '外八' : '平行';
-  if (k === 'frontCamber' || k === 'rearCamber') hint = v < 0 ? '负' : v > 0 ? '正' : '';
-  return `${v > 0 && u === '°' && k !== 'caster' ? '+' : ''}${v}<small>${u}</small>${hint ? `<em>${hint}</em>` : ''}`;
+  const v = board[k], u = CTL_BY[k][5], hint = hintOf(k, v);
+  return `${fmtVal(k, v)}${u === '°' ? '°' : `<small>${u}</small>`}${hint ? `<em>${hint}</em>` : ''}`;
 }
+const isCal = () => !!(cal && cal.key === screenKey());
 function setup() {
   const q = parseQuery();
   if (q.car && BY_ID.has(q.car)) loadCarToBoard(BY_ID.get(q.car), false);
-  const C = Object.fromEntries(CTL.map(c => [c[0], c]));
-  const row = (k, l, en) => { const [, full, min, max, step, u] = C[k];
-    return `<div class="b-row" data-k="${k}"><div class="b-row-head"><span class="b-lab">${l}<small>${en}</small></span>
-      <span class="b-val"><button data-step="${k}" data-d="-${step}" aria-label="减少${full}">−</button><output id="o-${k}">${valHtml(k)}</output><button data-step="${k}" data-d="${step}" aria-label="增加${full}">+</button></span></div>
-      <input type="range" class="b-scale${min < 0 ? ' signed' : ''}" id="r-${k}" min="${min}" max="${max}" step="${step}" value="${board[k]}" aria-label="${full}"></div>`; };
   app.innerHTML = `
-  <section class="wrap bench-head page-enter"><div><h1>电子调车板</h1><p>拿尺子校准一次，屏幕上的车轮就是真实毫米。改前束、外倾、轮距，马上能看到车轮怎么变。</p></div>
+  <section class="wrap bench-head page-enter"><div><h1>电子调车板</h1><p>点一个参数，拖动下面的刻度尺，画板上的车轮马上跟着动。校准后就是 1:1 真实毫米。</p></div>
     <a class="btn secondary" href="#/tools">调车工具与记录 ${I.arrow}</a></section>
-  <section class="wrap bench">
-    <div class="bsheet">
-      <div class="bsheet-top">
-        <div class="bsheet-cell"><span>比例</span><div class="seg" id="scaleSeg"><i></i>${Object.keys(SCALES).map(k => `<button data-scale="${k}">${k}</button>`).join('')}</div></div>
-        <label class="bsheet-cell"><span>轮胎外径</span><div class="unit"><input id="tireD" inputmode="decimal" value="${rig.tireD}"><em>mm</em></div></label>
-        <label class="bsheet-cell"><span>轮胎宽</span><div class="unit"><input id="tireW" inputmode="decimal" value="${rig.tireW}"><em>mm</em></div></label>
+  <section class="wrap bench tbench">
+    <div class="tuner">
+      <div class="t-grid" id="tGrid">${GROUPS.map(([g, gl]) => `<div class="t-group"><h3>${gl}</h3><div class="t-cells">${CTL.filter(c => c[6] === g).map(c =>
+        `<button class="t-cell" data-k="${c[0]}" aria-pressed="false"><span>${c[7]}</span><b id="v-${c[0]}">${valHtml(c[0])}</b></button>`).join('')}</div></div>`).join('')}</div>
+      <div class="t-dial" id="tDial">
+        <div class="t-dial-head"><div class="t-title"><b id="tName"></b><small id="tEn"></small></div>
+          <button class="t-big" id="tBig" type="button" title="点一下直接输入数值"></button></div>
+        <div class="t-ruler-row"><button class="t-step" data-d="-1" type="button" aria-label="减少">−</button>
+          <div class="t-ruler" id="tRuler" role="slider" tabindex="0"><canvas></canvas><i class="t-needle"></i></div>
+          <button class="t-step" data-d="1" type="button" aria-label="增加">+</button></div>
+        <div class="t-quick" id="tQuick"></div>
       </div>
       <div class="pick-car" id="pickCar" role="button" tabindex="0">${boardCarHtml()}</div>
-      <div class="axle front"><h3>前轴</h3>${row('frontTrack', '轮距', 'Track')}${row('frontToe', '前束', 'Toe')}${row('frontCamber', '外倾', 'Camber')}${row('caster', '主销后倾', 'Caster')}</div>
-      <div class="axle mid">${row('wheelbase', '轴距', 'Wheelbase')}</div>
-      <div class="axle rear"><h3>后轴</h3>${row('rearTrack', '轮距', 'Track')}${row('rearToe', '后束', 'Toe')}${row('rearCamber', '外倾', 'Camber')}</div>
+      <details class="t-more"><summary><span>比例与轮胎</span><b id="rigSum"></b></summary>
+        <div class="t-more-body">
+          <div class="bsheet-cell"><span>比例</span><div class="seg" id="scaleSeg"><i></i>${Object.keys(SCALES).map(k => `<button data-scale="${k}">${k}</button>`).join('')}</div></div>
+          <label class="bsheet-cell"><span>轮胎外径</span><div class="unit"><input id="tireD" inputmode="decimal" value="${rig.tireD}"><em>mm</em></div></label>
+          <label class="bsheet-cell"><span>轮胎宽</span><div class="unit"><input id="tireW" inputmode="decimal" value="${rig.tireW}"><em>mm</em></div></label>
+        </div></details>
       <button class="bsheet-reset" id="resetBoard">恢复默认</button>
     </div>
     <div class="board-wrap"><div class="board-card" id="boardCard"><canvas id="board"></canvas>
-      <div class="board-bar"><span class="status" id="boardStatus"><i></i>未校准</span><span style="display:flex;gap:8px"><button class="btn small secondary" id="calBtn">${I.ruler} 校准</button><button class="fs-btn" id="fsBtn" type="button">${I.expand}<span>全屏</span></button></span></div>
+      <div class="board-bar"><button class="status" id="boardStatus" type="button"><i></i>未校准</button><span style="display:flex;gap:8px"><button class="btn small secondary" id="calBtn">${I.ruler} 校准</button><button class="fs-btn" id="fsBtn" type="button">${I.expand}<span>全屏</span></button></span></div>
     </div></div>
-  </section>
-  <section class="wrap akm" id="akm">
-    <div class="section-head"><div><h2>阿克曼 AKM</h2><p>打方向，看两个前轮各转多少度。画板上两条虚线在后轴交于一点，就是理想阿克曼。</p></div></div>
-    <div class="bench akm-bench">
-      <div class="bsheet">
-        <div class="b-row"><div class="b-row-head"><span class="b-lab">方向<small>Steering</small></span>
-          <span class="b-val"><button data-target="steerPos" data-d="-10" aria-label="向左打">−</button><output id="akmWhere">回中</output><button data-target="steerPos" data-d="10" aria-label="向右打">+</button></span></div>
-          <input type="range" id="steerPos" class="b-scale signed" min="-100" max="100" step="1" value="0" aria-label="转向位置">
-          <div class="b-ends"><span>左满舵</span><button id="akmCenter">回中</button><span>右满舵</span></div></div>
-        <div class="akm-read" id="akmRead"></div>
-        <div class="b-row"><div class="b-row-head"><span class="b-lab">满舵内轮角<small>Max lock</small></span>
-          <span class="b-val"><button data-target="akmMax" data-d="-1" aria-label="减少满舵内轮角">−</button><output id="akmMaxOut"></output><button data-target="akmMax" data-d="1" aria-label="增加满舵内轮角">+</button></span></div>
-          <input type="range" id="akmMax" class="b-scale" min="20" max="80" step="1" aria-label="满舵内轮角"></div>
-        <div class="b-row"><div class="b-row-head"><span class="b-lab">阿克曼<small>Ackermann</small></span>
-          <span class="b-val"><button data-target="akmPct" data-d="-5" aria-label="减少阿克曼">−</button><output id="akmPctOut"></output><button data-target="akmPct" data-d="5" aria-label="增加阿克曼">+</button></span></div>
-          <input type="range" id="akmPct" class="b-scale" min="-100" max="120" step="5" aria-label="阿克曼百分比">
-          <div class="akm-presets">${AKM_PRESETS.map(([v, l]) => `<button class="chip" data-pct="${v}">${l}</button>`).join('')}</div></div>
-        <label class="b-switch"><span>画板上画转向中心线</span><input type="checkbox" id="akmLines"><i class="switch"></i></label>
-        <label class="b-switch"><span>画板上画轮角刻度</span><input type="checkbox" id="akmScale"><i class="switch"></i></label>
-      </div>
-      <div class="bsheet akm-side">
-        <div class="akm-chart-head"><b>内外轮角曲线</b><span class="legend"><i class="li"></i>内轮<i class="lo"></i>外轮<i class="ld"></i>角差</span></div>
-        <div id="akmChart"></div>
-        <details class="akm-measure"><summary>实测反推：我的车现在是多少阿克曼？</summary>
-          <p class="muted mini">把车打到左满舵，用量角器或画板刻度量两前轮相对车身中线的角度（不含前束），填进来。</p>
-          <div class="mini-grid"><label class="mini-f"><span>内轮（左轮）</span><div class="unit"><input id="mIn" inputmode="decimal" placeholder="如 58"><em>°</em></div></label><label class="mini-f"><span>外轮（右轮）</span><div class="unit"><input id="mOut" inputmode="decimal" placeholder="如 52"><em>°</em></div></label></div>
-          <p class="mini" id="mResult"></p><button class="btn small primary" id="mApply" hidden>按实测设置</button></details>
-      </div>
-    </div>
-    <details class="fine"><summary>说明与参考来源</summary><p>简化模型：内轮角随方向线性增加，外轮角由轴距、前轮距和阿克曼 % 推算；不含 Caster/KPI、连杆非线性和间隙。车友经验：保留一点点正阿克曼比较好开，给太多容易扎弯心、让车尾更快；反阿克曼要手上很细。</p>${srcLinks(['rcfYear', 'rcfTune'])}</details>
   </section>
   <section class="wrap tune" id="tune">
     <div class="section-head"><div><h2>后驱漂移调校</h2><p>车友经验整理的起步数值和常见问题。每次只改一项，试完车记下来。</p></div></div>
     <div class="seg tune-seg" id="tuneSeg"><i></i><button data-t="base">起步设定</button><button data-t="fix">症状诊断</button><button data-t="fit">车壳适配</button></div>
     <div id="tuneBody"></div>
   </section>`;
-  CTL.forEach(([k, , , , , u]) => {
-    const r = $('#r-' + k);
-    const upd = () => { r.style.setProperty('--p', ((r.value - r.min) / (r.max - r.min) * 100) + '%'); };
-    upd();
-    r.addEventListener('input', () => { board[k] = +r.value; $('#o-' + k).innerHTML = valHtml(k); upd(); saveBoard(); });
-  });
-  app.addEventListener('click', stepHandler);
-  $('#resetBoard').onclick = () => { board = { ...DEFAULT_BOARD }; boardCar = null; saveBoard(); setup(); };
+  $('#tGrid').onclick = e => { const b = e.target.closest('[data-k]'); if (b) selectParam(b.dataset.k, true); };
+  $('#resetBoard').onclick = () => { board = { ...DEFAULT_BOARD }; boardCar = null; saveBoard(); syncTuner(); toast('已恢复默认'); };
   $('#pickCar').onclick = () => openSpot('pick');
   $('#calBtn').onclick = calibrate;
-  bindAkm();
+  $('#boardStatus').onclick = () => { if (!isCal()) calibrate(); };
+  bindTuner();
   bindRig();
   renderTune();
   $('#fsBtn').onclick = toggleBoardFull;
+  shownBoard = null;
   drawBoard();
+  if (!isCal() && !sessionStorage.getItem('dou.calWarned')) setTimeout(calWarn, 450);
+}
+function calWarn() {
+  if (route().name !== 'setup' || isCal() || $('.cw')) return;
+  sessionStorage.setItem('dou.calWarned', '1');
+  const el = document.createElement('div'); el.className = 'cw';
+  el.innerHTML = `<div class="cw-card" role="dialog" aria-modal="true" aria-labelledby="cwT">
+    <div class="cw-ico">${I.ruler}</div>
+    <h3 id="cwT">先校准一下屏幕</h3>
+    <p>这块屏幕还没校准，画板上的车轮只是示意，大小和真车对不上，拿车壳来比会看错。</p>
+    <p class="cw-sub">准备一把尺子，拖两下滑块就好，大概 1 分钟。每台设备只需要校准一次。</p>
+    <div class="cw-btns"><button class="btn primary" id="cwGo">${I.ruler} 现在校准</button><button class="btn ghost" id="cwLater">先随便看看</button></div></div>`;
+  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('in'));
+  const close = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 300); };
+  $('#cwGo', el).onclick = () => { close(); calibrate(); };
+  $('#cwLater', el).onclick = close;
+  el.onclick = e => { if (e.target === el) close(); };
+  addEventListener('hashchange', close, { once: true });
+}
+/* ---------- tuner: one parameter at a time + drag ruler ---------- */
+const tuner = { pos: 0, drag: false, anim: 0 };
+function selectParam(k, user) {
+  focusK = k; store.set('focusK', k);
+  const c = CTL_BY[k];
+  $$('#tGrid .t-cell').forEach(b => { const on = b.dataset.k === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $('#tName').textContent = TITLES[k];
+  $('#tEn').textContent = c[8];
+  const r = $('#tRuler'); r.setAttribute('aria-label', c[1]); r.setAttribute('aria-valuemin', c[2]); r.setAttribute('aria-valuemax', c[3]);
+  tuner.pos = board[k];
+  $('#tDial').classList.remove('swap'); void $('#tDial').offsetWidth; if (user) $('#tDial').classList.add('swap');
+  syncTuner(); drawBoard();
+  if (user && matchMedia('(max-width:900px)').matches) { const d = $('#tDial'), top = d.getBoundingClientRect().top; const lim = innerHeight * .44 + 60; if (top > innerHeight - 140 || top < lim) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+}
+function setVal(k, v, quiet) {
+  const c = CTL_BY[k]; if (!c) return false;
+  v = Math.round(Math.max(c[2], Math.min(c[3], v)) * 10) / 10;
+  if (v === board[k]) return true;
+  board[k] = v; saveBoard();
+  if (!quiet && k === focusK && !tuner.drag) tuner.pos = v;
+  syncTuner();
+  return true;
+}
+const setBoardValue = setVal;
+function syncTuner() {
+  if (!$('#tDial')) return;
+  CTL.forEach(([k]) => { const o = $('#v-' + k); if (o) o.innerHTML = valHtml(k); });
+  const k = focusK, c = CTL_BY[k], v = board[k], hint = hintOf(k, v);
+  $('#tBig').innerHTML = `${fmtVal(k, v)}${c[5] === '°' ? '°' : `<small>${c[5]}</small>`}${hint ? `<em>${hint}</em>` : ''}`;
+  $('#tRuler').setAttribute('aria-valuenow', v); $('#tRuler').setAttribute('aria-valuetext', fmtVal(k, v) + c[5]);
+  const sc = boardCar && BY_ID.get(boardCar);
+  let quick = QUICK[k] ? QUICK[k].slice() : [[DEFAULT_BOARD[k], '默认 ' + DEFAULT_BOARD[k]]];
+  if (sc && c[5] === 'mm') { const sv = { wheelbase: sc.wb, frontTrack: sc.ft, rearTrack: sc.rt }[k]; if (sv) quick.unshift([sv, '对齐车壳 ' + sv]); }
+  $('#tQuick').innerHTML = quick.map(([qv, l]) => `<button class="t-chip${qv === v ? ' on' : ''}" data-v="${qv}" type="button">${l}</button>`).join('')
+    + (c[5] === 'mm' && k !== 'wheelbase' ? `<button class="t-chip ghost" data-sync type="button">${k === 'frontTrack' ? '后轮距跟它一样' : '前轮距跟它一样'}</button>` : '');
+  drawRuler();
+}
+function drawRuler() {
+  const box = $('#tRuler'); if (!box) return;
+  const cv = $('canvas', box), w = box.clientWidth, h = box.clientHeight, dpr = devicePixelRatio || 1;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  const c = CTL_BY[focusK], [, , min, max, step, u] = c, px = 10, pos = tuner.pos, mid = w / 2;
+  const every = u === 'mm' ? 10 : 4;
+  const first = Math.ceil((pos - mid / px * step) / step) * step;
+  ctx.font = '500 11px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center';
+  for (let v = first; v <= pos + mid / px * step + step; v = Math.round((v + step) * 10) / 10) {
+    if (v < min - 1e-6 || v > max + 1e-6) continue;
+    const x = mid + (v - pos) / step * px, n = Math.round(v / step), major = n % every === 0, medium = n % 2 === 0;
+    const fade = Math.max(0, 1 - Math.abs(x - mid) / mid * .85);
+    const zero = Math.abs(v) < 1e-6 && min < 0;
+    ctx.fillStyle = zero ? `rgba(0,255,102,${.4 + fade * .6})` : `rgba(255,255,255,${(major ? .55 : medium ? .32 : .18) * (.25 + fade * .75)})`;
+    const th = zero ? 26 : major ? 20 : medium ? 13 : 8;
+    ctx.fillRect(Math.round(x) - (major || zero ? 1 : .5), h - th - 6, major || zero ? 2 : 1, th);
+    if (major) { ctx.fillStyle = `rgba(255,255,255,${.25 + fade * .5})`; ctx.fillText((v > 0 && u === '°' && focusK !== 'caster' ? '+' : '') + v, x, 13); }
+  }
+  // range ends
+  [min, max].forEach(e => { const x = mid + (e - pos) / step * px; if (x > 0 && x < w) { ctx.fillStyle = 'rgba(255,198,109,.5)'; ctx.fillRect(x - 1, 18, 2, h - 24); } });
+}
+function bindTuner() {
+  const r = $('#tRuler');
+  const step = () => CTL_BY[focusK][4], lim = () => [CTL_BY[focusK][2], CTL_BY[focusK][3]];
+  const clampPos = p => { const [a, b] = lim(); return Math.max(a, Math.min(b, p)); };
+  const commit = () => { const s = step(), v = Math.round(Math.round(tuner.pos / s) * s * 10) / 10; if (v !== board[focusK]) { setVal(focusK, v, true); if (navigator.vibrate && Math.abs(v) < 1e-6) navigator.vibrate(6); } else drawRuler(); };
+  const settle = () => { // snap the ruler to the nearest step with a short ease
+    cancelAnimationFrame(tuner.anim); const s = step(), target = Math.round(tuner.pos / s) * s;
+    const go = () => { const d = target - tuner.pos; if (Math.abs(d) < .002) { tuner.pos = target; commit(); drawRuler(); return; } tuner.pos += d * .3; drawRuler(); tuner.anim = requestAnimationFrame(go); };
+    go();
+  };
+  let x0 = 0, p0 = 0, lastX = 0, lastT = 0, vel = 0;
+  r.addEventListener('pointerdown', e => {
+    cancelAnimationFrame(tuner.anim); tuner.drag = true; r.setPointerCapture(e.pointerId); r.classList.add('grab');
+    x0 = lastX = e.clientX; p0 = tuner.pos; lastT = performance.now(); vel = 0;
+  });
+  r.addEventListener('pointermove', e => {
+    if (!tuner.drag) return;
+    const now = performance.now(), dt = Math.max(1, now - lastT);
+    vel = vel * .6 + ((e.clientX - lastX) / dt) * .4; lastX = e.clientX; lastT = now;
+    tuner.pos = clampPos(p0 - (e.clientX - x0) / 10 * step()); drawRuler(); commit();
+  });
+  const end = () => {
+    if (!tuner.drag) return; tuner.drag = false; r.classList.remove('grab');
+    if (performance.now() - lastT > 80) vel = 0;
+    if (Math.abs(vel) < .15 || matchMedia('(prefers-reduced-motion: reduce)').matches) return settle();
+    let v = vel * 16; // px per frame
+    const fling = () => { v *= .93; tuner.pos = clampPos(tuner.pos - v / 10 * step()); drawRuler(); commit(); if (Math.abs(v) > .4) tuner.anim = requestAnimationFrame(fling); else settle(); };
+    fling();
+  };
+  r.addEventListener('pointerup', end); r.addEventListener('pointercancel', end);
+  r.addEventListener('wheel', e => { e.preventDefault(); cancelAnimationFrame(tuner.anim); const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; tuner.pos = clampPos(tuner.pos + d / 30 * step()); drawRuler(); commit(); clearTimeout(r._t); r._t = setTimeout(settle, 120); }, { passive: false });
+  r.addEventListener('keydown', e => { const m = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 }[e.key]; if (!m) return; e.preventDefault(); nudge(m * (e.shiftKey ? 10 : 1)); });
+  const nudge = n => { const v = board[focusK] + n * step(); setVal(focusK, v); tuner.pos = board[focusK]; drawRuler(); };
+  // −/+ : tap = one step, hold = repeat and speed up.
+  $$('#tDial .t-step').forEach(b => {
+    let t, n;
+    const stop = () => { clearTimeout(t); b.classList.remove('hold'); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); n = 0; nudge(+b.dataset.d); b.classList.add('hold');
+      const rep = () => { n++; nudge(+b.dataset.d * (n > 12 ? 4 : 1)); t = setTimeout(rep, n > 4 ? 45 : 110); }; t = setTimeout(rep, 380); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+    b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nudge(+b.dataset.d); } });
+  });
+  $('#tQuick').onclick = e => {
+    const s = e.target.closest('[data-sync]');
+    if (s) { const other = focusK === 'frontTrack' ? 'rearTrack' : 'frontTrack'; setVal(other, board[focusK]); toast(`${CTL_BY[other][1]}已设为 ${board[focusK]} mm`); return; }
+    const b = e.target.closest('[data-v]'); if (!b) return; setVal(focusK, +b.dataset.v); tuner.pos = board[focusK]; settle();
+  };
+  // Tap the big number to type an exact value (handy when you've just measured with calipers).
+  $('#tBig').onclick = () => {
+    const big = $('#tBig'); if (big.querySelector('input')) return;
+    const c = CTL_BY[focusK];
+    big.innerHTML = `<input type="text" inputmode="decimal" value="${board[focusK]}" aria-label="${c[1]}"><small>${c[5]}</small>`;
+    const inp = $('input', big); inp.focus(); inp.select();
+    const done = ok => { const v = parseFloat(String(inp.value).replace('−', '-').replace(',', '.')); if (ok && isFinite(v)) { setVal(focusK, v); tuner.pos = board[focusK]; } syncTuner(); };
+    inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.onblur = null; syncTuner(); } };
+    inp.onblur = () => done(true);
+  };
+  selectParam(focusK, false);
 }
 /* ---------- 比例 / 起步设定 / 症状诊断 / 车壳适配 ---------- */
 const SRC = {
@@ -532,9 +646,7 @@ const BASELINES = {
     ['rearCamber', '后外倾', '−2° ~ −3°', -2.5, '1/24 必须给后轮负外倾来减甩'],
     ['frontToe', '前束（单侧）', '0° ~ −1°（外八）', -0.5, '外八有助于横走、入弯'],
     ['rearToe', '后束（单侧）', '+1° ~ +3°（内八）', 2, '内八多，推力更多指向车身中线；小场地车友会给到更大'],
-    ['caster', '主销后倾', '适量，参考 1/10 的 8° ~ 10°', 8, '帮陀螺仪感受路面、减少抖动；太大车尾会把车头拉离轨迹'],
-    ['akmMax', '满舵内轮角', '55° ~ 60°', 58, '竞技车 60°~70°；新手先别打满，避免卡死和拖胎', '°'],
-    ['akmPct', '阿克曼', '+20% ~ +30%（一点点正）', 25, '新手先留一点正阿克曼；太多会扎弯心，开熟了再往平行调', '%']] }
+    ['caster', '主销后倾', '适量，参考 1/10 的 8° ~ 10°', 8, '帮陀螺仪感受路面、减少抖动；太大车尾会把车头拉离轨迹']] }
 };
 const FIXES = [
   { k: 'push', t: '推头 · 转向不足', d: '车头往外跑，尾巴甩不起来，横不过去。', src: ['rcfTable'], acts: [
@@ -556,17 +668,6 @@ function bindRig() {
   [['tireD', 10, 120], ['tireW', 3, 60]].forEach(([k, lo, hi]) => $('#' + k).oninput = e => { const v = parseFloat(e.target.value); if (v >= lo && v <= hi) { rig[k] = v; saveRig(); } });
   mark();
 }
-function setBoardValue(k, v) {
-  if (k === 'akmMax' || k === 'akmPct') {
-    if (k === 'akmMax') akm.maxIn = Math.max(20, Math.min(80, Math.round(v))); else akm.pct = Math.max(-100, Math.min(120, Math.round(v / 5) * 5));
-    saveAkm(); if ($('#akmMax')) { bindAkmSync(); } drawBoard(); return true;
-  }
-  const c = CTL.find(x => x[0] === k); if (!c) return false;
-  v = Math.round(Math.max(c[2], Math.min(c[3], v)) * 10) / 10;
-  board[k] = v; const r = $('#r-' + k);
-  if (r) { r.value = v; r.dispatchEvent(new Event('input')); } else saveBoard();
-  return true;
-}
 function srcLinks(keys) { return `<div class="src-row">${keys.map(k => `<a href="${esc(SRC[k][1])}" target="_blank" rel="noopener">${esc(SRC[k][0])} ↗</a>`).join('')}</div>`; }
 function renderTune() {
   const body = $('#tuneBody'); if (!body) return;
@@ -576,7 +677,7 @@ function renderTune() {
     const B = BASELINES['1/24'];
     body.innerHTML = `<div class="form-card"><div class="lib-head-row"><div><h3>${B.title} · 起步参考</h3><p class="muted">${B.note}</p></div>
 </div>
-      <div class="base-table">${B.rows.map(([k, l, range, v, why, u = '°']) => `<div class="base-row${k.startsWith('akm') ? ' akm-row' : ''}"><div><b>${l}${k.startsWith('akm') ? ' <span class="tag-akm">AKM</span>' : ''}</b><small>${esc(why)}</small></div><span class="range">${range}</span><span class="now">当前 ${k === 'akmPct' ? pctLabel(akm.pct) : k === 'akmMax' ? akm.maxIn + '°' : board[k] + u}</span><button class="btn small secondary" data-set="${k}" data-v="${v}">设为 ${k === 'akmPct' ? pctLabel(v) : v + u}</button></div>`).join('')}</div>
+      <div class="base-table">${B.rows.map(([k, l, range, v, why, u = '°']) => `<div class="base-row"><div><b>${l}</b><small>${esc(why)}</small></div><span class="range">${range}</span><span class="now">当前 ${board[k] + u}</span><button class="btn small secondary" data-set="${k}" data-v="${v}">设为 ${v + u}</button></div>`).join('')}</div>
       <div class="mini-actions"><button class="btn primary" id="applyBase">全部套用到调车板</button></div>
       <details class="fine"><summary>说明与参考来源</summary><p>这些是起点，不是答案。路面、轮胎、车架几何不同，结果会差很多。套用后建议在「调车工具 → 调校记录」记一笔再试车。</p>${srcLinks(B.src)}</details></div>`;
     $$('#tuneBody [data-set]').forEach(b => b.onclick = () => { setBoardValue(b.dataset.set, +b.dataset.v); renderTune(); });
@@ -611,96 +712,6 @@ function renderTune() {
     $('#fitClear').onclick = () => { boardCar = null; saveBoard(); setup(); };
   }
 }
-/* ---------- AKM：满舵内轮角 + 阿克曼 % ---------- */
-const AKM_PRESETS = [[-40, '反阿克曼'], [0, '平行'], [30, '轻微正'], [70, '正阿克曼'], [100, '理想']];
-let akm = Object.assign({ pos: 0, maxIn: 55, pct: 30, lines: true, scale: false }, store.get('akm', {}));
-const saveAkm = () => store.set('akm', akm);
-const RAD = Math.PI / 180;
-// Outer angle for a given inner angle so that (cot outer − cot inner) · L / T = pct / 100.
-function outerFor(inner, pct, L, T) {
-  if (inner <= 0) return 0;
-  const c = 1 / Math.tan(inner * RAD) + pct / 100 * T / L;
-  if (c <= 0) return 89.9;                       // anti-Ackermann so strong the outer wheel passes 90°
-  return Math.min(89.9, Math.atan(1 / c) / RAD);
-}
-function akmAt(pos) {
-  const L = board.wheelbase, T = board.frontTrack, k = Math.min(1, Math.abs(pos) / 100);
-  const inner = Math.round(akm.maxIn * k * 10) / 10, outer = Math.round(outerFor(inner, akm.pct, L, T) * 10) / 10;
-  const toe = board.frontToe;
-  // Absolute headings (positive = points left), static toe added on top.
-  const left = pos < 0 ? inner : pos > 0 ? -outer : 0, right = pos < 0 ? outer : pos > 0 ? -inner : 0;
-  const centerGap = inner > 0 && outer > 0 ? Math.abs(L * (1 / Math.tan(outer * RAD) - 1 / Math.tan(inner * RAD)) - T) : null;
-  const diff = Math.round((inner - outer) * 10) / 10;
-  return { inner, outer, diff, left: Math.round((left - toe) * 10) / 10, right: Math.round((right + toe) * 10) / 10, centerGap,
-    relation: pos === 0 ? '回中' : Math.abs(akm.pct) < 3 ? '平行' : akm.pct > 0 ? '正阿克曼' : '反阿克曼',
-    radius: inner > 0 ? L / Math.tan(inner * RAD) + T / 2 : null };
-}
-function steeringNow() {
-  const r = akmAt(akm.pos);
-  return { draw: { left: r.left, right: r.right, track: board.frontTrack, showScale: akm.scale, target: false,
-    sourceText: akm.pos === 0 ? '回中' : `阿克曼 ${akm.pct}%` }, read: r };
-}
-const pctLabel = p => `${p > 0 ? '+' : ''}${p}%`;
-function renderWheelRead() {
-  if (!$('#akmRead')) return;
-  const r = akmAt(akm.pos), pos = akm.pos;
-  $('#steerPos').value = pos; $('#steerPos').style.setProperty('--p', ((pos + 100) / 2) + '%');
-  $('#akmWhere').innerHTML = pos === 0 ? '回中' : `${pos < 0 ? '左' : '右'} ${Math.abs(pos)}<small>%</small>`;
-  $('#akmRead').innerHTML = `<div><span>内轮</span><b>${r.inner}°</b></div><div><span>外轮</span><b>${r.outer}°</b></div><div><span>角差</span><b>${r.diff > 0 ? '+' : ''}${r.diff}°</b></div>
-    <div><span>中心错位</span><b>${r.centerGap == null ? '—' : r.centerGap.toFixed(1) + '<small>mm</small>'}</b></div>`;
-  renderAkmChart();
-}
-function renderAkmChart() {
-  const box = $('#akmChart'); if (!box) return;
-  const W = Math.max(280, Math.round(box.clientWidth || 560)), H = Math.round(Math.min(300, Math.max(180, W * 0.46))), P = { l: 34, r: 12, t: 12, b: 26 }, L = board.wheelbase, T = board.frontTrack;
-  const pts = Array.from({ length: 51 }, (_, i) => { const k = i / 50, inner = akm.maxIn * k, outer = outerFor(inner, akm.pct, L, T); return { k, inner, outer, diff: inner - outer }; });
-  const ymax = Math.max(10, Math.ceil(Math.max(...pts.map(p => Math.max(p.inner, p.outer))) / 10) * 10), ymin = Math.min(0, Math.floor(Math.min(...pts.map(p => p.diff)) / 5) * 5);
-  const x = k => P.l + k * (W - P.l - P.r), y = v => P.t + (ymax - v) / (ymax - ymin) * (H - P.t - P.b);
-  const path = key => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.k).toFixed(1)} ${y(p[key]).toFixed(1)}`).join('');
-  const grid = []; for (let v = ymin; v <= ymax; v += ymax - ymin > 60 ? 20 : 10) grid.push(v);
-  const k = Math.abs(akm.pos) / 100, cur = pts[Math.round(k * 50)];
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="akm-svg" role="img" aria-label="内外轮角随方向变化的曲线">
-    ${grid.map(v => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" class="g${v === 0 ? ' z' : ''}"/><text x="${P.l - 6}" y="${y(v) + 3}" text-anchor="end">${v}°</text>`).join('')}
-    ${[0, .5, 1].map(t => `<text x="${x(t)}" y="${H - 6}" text-anchor="middle">${Math.round(t * 100)}%</text>`).join('')}
-    <path d="${path('diff')}" class="cd"/><path d="${path('outer')}" class="co"/><path d="${path('inner')}" class="ci"/>
-    <line x1="${x(k)}" x2="${x(k)}" y1="${P.t}" y2="${H - P.b}" class="cur"/>
-    <circle cx="${x(k)}" cy="${y(cur.inner)}" r="4" class="ci-dot"/><circle cx="${x(k)}" cy="${y(cur.outer)}" r="4" class="co-dot"/></svg>`;
-}
-function bindAkmSync() { bindAkmSync.fn?.(); }
-function bindAkm() {
-  const setPos = p => { akm.pos = Math.max(-100, Math.min(100, Math.round(p))); saveAkm(); drawBoard(); };
-  const syncSet = bindAkmSync.fn = () => {
-    $('#akmMax').value = akm.maxIn; $('#akmMaxOut').innerHTML = `${akm.maxIn}<small>°</small>`;
-    $('#akmPct').value = akm.pct; $('#akmPctOut').innerHTML = `${pctLabel(akm.pct)}<small> ${Math.abs(akm.pct) < 3 ? '平行' : akm.pct > 0 ? '正' : '反'}</small>`;
-    [['akmMax', 20, 80], ['akmPct', -100, 120]].forEach(([id, lo, hi]) => $('#' + id).style.setProperty('--p', ((+$('#' + id).value - lo) / (hi - lo) * 100) + '%'));
-    $$('.akm-presets .chip').forEach(c => c.classList.toggle('on', +c.dataset.pct === akm.pct));
-    $('#akmLines').checked = akm.lines; $('#akmScale').checked = akm.scale;
-  };
-  $('#steerPos').oninput = e => setPos(+e.target.value);
-  $('#akmCenter').onclick = () => setPos(0);
-  $('#akmMax').oninput = e => { akm.maxIn = +e.target.value; saveAkm(); syncSet(); drawBoard(); };
-  $('#akmPct').oninput = e => { akm.pct = +e.target.value; saveAkm(); syncSet(); drawBoard(); };
-  $$('.akm-presets .chip').forEach(c => c.onclick = () => { akm.pct = +c.dataset.pct; if (!akm.pos) akm.pos = -70; saveAkm(); syncSet(); drawBoard(); });
-  $('#akmLines').onchange = e => { akm.lines = e.target.checked; saveAkm(); drawBoard(); };
-  $('#akmScale').onchange = e => { akm.scale = e.target.checked; saveAkm(); drawBoard(); };
-  const calcMeasured = () => {
-    const i = parseFloat($('#mIn').value), o = parseFloat($('#mOut').value), out = $('#mResult'), btn = $('#mApply');
-    if (!(i > 0 && i < 89 && o > 0 && o < 89)) { out.textContent = ''; btn.hidden = true; return null; }
-    const pct = Math.round((1 / Math.tan(o * RAD) - 1 / Math.tan(i * RAD)) * board.wheelbase / board.frontTrack * 100);
-    out.innerHTML = `按轴距 ${board.wheelbase} / 前轮距 ${board.frontTrack} mm 算，你的车满舵是 <b class="acc">${pctLabel(pct)} 阿克曼</b>（${Math.abs(pct) < 3 ? '接近平行' : pct > 0 ? '正阿克曼' : '反阿克曼'}，角差 ${(i - o).toFixed(1)}°）。`;
-    btn.hidden = false; return { i, pct };
-  };
-  ['mIn', 'mOut'].forEach(id => $('#' + id).oninput = calcMeasured);
-  $('#mApply').onclick = () => { const m = calcMeasured(); if (!m) return; akm.maxIn = Math.round(Math.max(20, Math.min(80, m.i))); akm.pct = Math.max(-100, Math.min(120, Math.round(m.pct / 5) * 5)); akm.pos = -100; saveAkm(); syncSet(); drawBoard(); toast('已按实测设置满舵角和阿克曼'); };
-  syncSet(); renderWheelRead();
-}
-function stepHandler(e) {
-  const t = e.target.closest('[data-target]');
-  if (t) { const r = $('#' + t.dataset.target); r.value = Math.max(+r.min, Math.min(+r.max, +r.value + +t.dataset.d)); r.dispatchEvent(new Event('input')); return; }
-  const b = e.target.closest('[data-step]'); if (!b) return;
-  const k = b.dataset.step, r = $('#r-' + k); if (!r) return;
-  r.value = Math.round((+r.value + +b.dataset.d) * 10) / 10; r.dispatchEvent(new Event('input'));
-}
 function boardCarHtml() {
   const c = boardCar && BY_ID.get(boardCar);
   return c ? `${img(c.thumb, '')}<div><b>${esc(c.name)}</b><span>车壳轮眉已叠加在画板上 · ${fitSummary(c)}</span></div>${I.arrow}` : `<div><b>叠加一款车壳</b><span>对照轮眉位置，看轮子是否对正</span></div>${I.arrow}`;
@@ -712,7 +723,7 @@ function fitSummary(c) {
 }
 function loadCarToBoard(c, rerender = true) {
   boardCar = c.id; rig.shellOn = true; store.set('rig', rig); saveBoard();
-  if (rerender) { if (route().name === 'setup') setup(); else location.hash = '#/setup'; toast('已叠加「' + c.name + '」的轮眉，在「车壳适配」里看对正情况'); }
+  if (rerender) { if (route().name === 'setup') setup(); else location.hash = '#/setup'; toast('已叠加「' + c.name + '」，画板上黄色的就是车壳'); }
 }
 function applyShellToChassis(c) {
   if (c.wb) board.wheelbase = Math.min(300, Math.max(50, c.wb));
@@ -721,22 +732,31 @@ function applyShellToChassis(c) {
   saveBoard();
 }
 function saveBoard() { store.set('board', board); store.set('boardCar', boardCar); drawBoard(); const pc = $('#pickCar'); if (pc) pc.innerHTML = boardCarHtml(); if (tuneTab === 'fit' && $('#tuneBody') && !saveBoard.busy) { saveBoard.busy = true; renderTune(); saveBoard.busy = false; } }
-function drawBoard() {
+let shownBoard = null, boardRaf = 0;
+// Board redraws are eased: the drawn values glide toward the real ones, so wheels move smoothly.
+function drawBoard() { if ($('#board') && !boardRaf) boardRaf = requestAnimationFrame(renderBoard); }
+function renderBoard() {
+  boardRaf = 0;
   const canvas = $('#board'); if (!canvas) return;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!shownBoard || reduce) shownBoard = { ...board };
+  let moving = false;
+  for (const k in board) { const d = board[k] - shownBoard[k]; if (Math.abs(d) > .02) { shownBoard[k] += d * .32; moving = true; } else shownBoard[k] = board[k]; }
+  const vals = Object.fromEntries(Object.entries(shownBoard).map(([k, v]) => [k, Math.round(v * 10) / 10]));
   const rect = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1;
-  canvas.width = Math.round(rect.width * dpr); canvas.height = Math.round(rect.height * dpr);
-  const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
-  const ok = cal && cal.key === screenKey();
-  const st0 = steeringNow();
+  if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) { canvas.width = Math.round(rect.width * dpr); canvas.height = Math.round(rect.height * dpr); }
+  const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const ok = isCal();
   const sc = boardCar && rig.shellOn && BY_ID.get(boardCar);
-  // Uncalibrated: shrink the preview so the whole car fits the (possibly short, on phones) board.
-  const fit = Math.max(1.2, Math.min(3.78, (rect.height - 90) / (board.wheelbase + rig.tireD + 24), (rect.width - 60) / (Math.max(board.frontTrack, board.rearTrack) + rig.tireW * 2 + 24)));
-  const g = SetupBoard.draw(ctx, rect.width, rect.height, ok ? cal.scale : { x: fit, y: fit }, board, !!ok, null, st0.draw, false, null,
-    { tire: { w: rig.tireW, d: rig.tireD }, shell: sc && sc.wb ? { wb: sc.wb, ft: sc.ft, rt: sc.rt, name: sc.name } : null, akmLines: akm.lines });
-  renderWheelRead();
+  // Uncalibrated: shrink the preview so the whole car (and the shell, if any) fits the board.
+  const lenMm = Math.max(board.wheelbase + rig.tireD + 30, sc && sc.len ? sc.len + 10 : 0);
+  const fit = Math.max(1.2, Math.min(3.78, (rect.height - 70) / lenMm, (rect.width - 90) / (Math.max(board.frontTrack, board.rearTrack) + rig.tireW * 2 + 40)));
+  const g = SetupBoard.draw(ctx, rect.width, rect.height, ok ? cal.scale : { x: fit, y: fit }, vals, ok, null, null, false, null,
+    { tire: { w: rig.tireW, d: rig.tireD }, focus: focusK, shell: sc && sc.wb ? { wb: sc.wb, ft: sc.ft, rt: sc.rt, len: sc.len, name: sc.name } : null });
   const st = $('#boardStatus');
-  st.classList.toggle('ok', !!ok);
-  st.innerHTML = '<i></i>' + (ok ? '已按尺校准 · 1:1' : '未校准 · 仅示意') + (g.fits ? '' : ' · 超出屏幕');
+  if (st) { st.classList.toggle('ok', ok); st.classList.toggle('warn', !ok); st.innerHTML = '<i></i>' + (ok ? '已校准 · 1:1' : '未校准 · 尺寸仅示意') + (g.fits ? '' : ' · 超出屏幕'); $('#calBtn')?.classList.toggle('need', !ok); }
+  const rs = $('#rigSum'); if (rs) rs.textContent = `${rig.scale} · ${rig.tireD} × ${rig.tireW} mm`;
+  if (moving) boardRaf = requestAnimationFrame(renderBoard);
 }
 function calibrate() {
   let x = cal?.scale.x * 50 || 189, y = cal?.scale.y * 50 || 189;
@@ -1141,7 +1161,7 @@ function parallax() {
   addEventListener('scroll', on, { passive: true }); on();
 }
 addEventListener('scroll', () => $('#nav').classList.toggle('scrolled', scrollY > 8), { passive: true });
-addEventListener('resize', () => { drawBoard(); renderAkmChart(); moveSeg($('#sortSeg')); moveNavInd(); });
+addEventListener('resize', () => { drawBoard(); drawRuler(); moveSeg($('#sortSeg')); moveNavInd(); });
 // Board fullscreen: real Fullscreen API where it works (desktop, iPad Safari); otherwise — iPhone, and
 // iPad/Android home-screen apps where the API is missing or refused — the card fills the screen with CSS.
 const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
@@ -1433,9 +1453,7 @@ function cmpHtml(logs) {
   const a = logs.find(l => l.id === cmpIds[0]), b = logs.find(l => l.id === cmpIds[1]);
   if (!a || !b) return `<h3>A / B 设置对比</h3><p class="muted">已选 ${cmpIds.length} / 2 条，再选一条。</p>`;
   return `<h3>A / B 设置对比</h3><p class="muted">A：${esc(a.fields.car)} · ${esc(a.date)} → B：${esc(b.fields.car)} · ${esc(b.date)}。差值为 B − A，没记录的值不补零。</p>
-    <table class="m-table cmp-table"><tr><th></th><th>A</th><th>B</th><th>差值</th></tr>${CMP_FIELDS.map(([k, l, u]) => { const x = a.board?.[k], y = b.board?.[k]; const d = x == null || y == null ? null : Math.round((y - x) * 10) / 10; return `<tr><td>${l}</td><td>${x ?? '未记录'}${x == null ? '' : u}</td><td>${y ?? '未记录'}${y == null ? '' : u}</td><td class="${d ? (d > 0 ? 'up' : 'down') : ''}">${d == null ? '—' : (d > 0 ? '+' : '') + d + u}</td></tr>`; }).join('')}
-    <tr><td>满舵内轮角</td><td>${a.akm ? a.akm.maxIn + '°' : '未记录'}</td><td>${b.akm ? b.akm.maxIn + '°' : '未记录'}</td><td>${a.akm && b.akm ? ((b.akm.maxIn - a.akm.maxIn) > 0 ? '+' : '') + (b.akm.maxIn - a.akm.maxIn) + '°' : '—'}</td></tr>
-    <tr><td>阿克曼</td><td>${a.akm ? pctLabel(a.akm.pct) : '未记录'}</td><td>${b.akm ? pctLabel(b.akm.pct) : '未记录'}</td><td>${a.akm && b.akm ? pctLabel(b.akm.pct - a.akm.pct) : '—'}</td></tr></table>`;
+    <table class="m-table cmp-table"><tr><th></th><th>A</th><th>B</th><th>差值</th></tr>${CMP_FIELDS.map(([k, l, u]) => { const x = a.board?.[k], y = b.board?.[k]; const d = x == null || y == null ? null : Math.round((y - x) * 10) / 10; return `<tr><td>${l}</td><td>${x ?? '未记录'}${x == null ? '' : u}</td><td>${y ?? '未记录'}${y == null ? '' : u}</td><td class="${d ? (d > 0 ? 'up' : 'down') : ''}">${d == null ? '—' : (d > 0 ? '+' : '') + d + u}</td></tr>`; }).join('')}</table>`;
 }
 function bindTools() {
   const calc = () => {
@@ -1452,13 +1470,13 @@ function bindTools() {
     if (!f.car || !f.change || !f.after) return toast('至少填写车架、这次改动和试车结果');
     const logs = store.get('toolLogs', []);
     if (logs.length >= 50) return toast('已存满 50 条，请先删掉旧记录');
-    logs.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: new Date().toLocaleDateString('zh-CN'), fields: f, board: { ...board }, akm: { maxIn: akm.maxIn, pct: akm.pct }, car: boardCar });
+    logs.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: new Date().toLocaleDateString('zh-CN'), fields: f, board: { ...board }, car: boardCar });
     store.set('toolLogs', logs); toolDraft.log = {}; store.set('toolDraft', toolDraft); toast('已保存，附上了调车板当前设置'); renderTools();
   };
   $$('#toolBody [data-log-del]').forEach(b => b.onclick = () => { if (!confirm('删除这条记录？建议先复制留存。')) return; store.set('toolLogs', store.get('toolLogs', []).filter(l => l.id !== b.dataset.logDel)); cmpIds = cmpIds.filter(x => x !== b.dataset.logDel); renderTools(); });
   $$('#toolBody [data-log-cmp]').forEach(b => b.onclick = () => { const id = b.dataset.logCmp; if (cmpIds.includes(id)) cmpIds = cmpIds.filter(x => x !== id); else if (cmpIds.length < 2) cmpIds.push(id); else return toast('已选两条，再点已选的可取消'); renderTools(); });
   $$('#toolBody [data-log-load]').forEach(b => b.onclick = () => { const l = store.get('toolLogs', []).find(x => x.id === b.dataset.logLoad); const v = l && SetupBoard.validate(l.board); if (!v) return toast('这条记录的尺寸无效'); board = v; saveBoard(); location.hash = '#/setup'; toast('已载入记录里的调车板设置'); });
-  $$('#toolBody [data-log-copy]').forEach(b => b.onclick = () => { const l = store.get('toolLogs', []).find(x => x.id === b.dataset.logCopy); if (!l) return; copy(['Dou 调车记录 · ' + l.date].concat(LOG_FIELDS.map(([k, n]) => n + '：' + (l.fields[k] || '—')), CMP_FIELDS.map(([k, n, u]) => n + '：' + (l.board?.[k] ?? '未记录') + u), [l.akm ? `满舵内轮角：${l.akm.maxIn}° · 阿克曼：${pctLabel(l.akm.pct)}` : '阿克曼：未记录']).join('\n')); });
+  $$('#toolBody [data-log-copy]').forEach(b => b.onclick = () => { const l = store.get('toolLogs', []).find(x => x.id === b.dataset.logCopy); if (!l) return; copy(['Dou 调车记录 · ' + l.date].concat(LOG_FIELDS.map(([k, n]) => n + '：' + (l.fields[k] || '—')), CMP_FIELDS.map(([k, n, u]) => n + '：' + (l.board?.[k] ?? '未记录') + u)).join('\n')); });
 }
 
 /* ---------- WeChat login (via the mini program's one-time wx.login code) ---------- */
@@ -1937,7 +1955,6 @@ function render() {
   renderPage(r.name);
 }
 function renderPage(name) {
-  app.removeEventListener('click', stepHandler);
   heroCleanup?.();
   const fn = PAGES[name] || home;
   const go = () => { fn(); currentPage = location.hash || '#/'; if (route().name === 'car') currentPage = lastPage; reveal(); renderDock(); updateNav(name); };
