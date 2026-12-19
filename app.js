@@ -419,7 +419,7 @@ const DEFAULT_BOARD = { wheelbase: 98, frontTrack: 76, rearTrack: 78, frontToe: 
 const SCALES = { '1/24': { d: 30, w: 10 }, '1/28': { d: 24, w: 8 } };
 let rig = Object.assign({ scale: '1/24', tireD: 30, tireW: 10, shellOn: true }, store.get('rig', {}));
 if (!SCALES[rig.scale]) Object.assign(rig, { scale: '1/24', tireD: 30, tireW: 10 });
-const saveRig = () => { store.set('rig', rig); drawBoard(); };
+const saveRig = () => { store.set('rig', rig); drawBoard(); garageTouch(); };
 let board = SetupBoard.validate(store.get('board', DEFAULT_BOARD)) || { ...DEFAULT_BOARD };
 let boardCar = store.get('boardCar', null);
 let cal = store.get('calibration', null);
@@ -453,6 +453,7 @@ function setup() {
     <a class="btn secondary" href="#/tools">调车工具与记录 ${I.arrow}</a></section>
   <section class="wrap bench tbench">
     <div class="tuner">
+      <div class="g-bar" id="gBar"></div>
       <div class="t-grid" id="tGrid">${GROUPS.map(([g, gl]) => `<div class="t-group"><h3>${gl}</h3><div class="t-cells">${CTL.filter(c => c[6] === g).map(c =>
         `<button class="t-cell" data-k="${c[0]}" aria-pressed="false"><span>${c[7]}</span><b id="v-${c[0]}">${valHtml(c[0])}</b></button>`).join('')}</div></div>`).join('')}</div>
       <div class="t-dial" id="tDial">
@@ -486,6 +487,7 @@ function setup() {
   $('#pickCar').onclick = () => openSpot('pick');
   $('#calBtn').onclick = calibrate;
   $('#boardStatus').onclick = () => { if (!isCal()) calibrate(); };
+  renderGarageBar();
   bindTuner();
   bindBoardTap();
   bindRig();
@@ -690,6 +692,148 @@ function bindTuner() {
   };
   selectParam(focusK, false);
 }
+/* ---------- 我的车库：每台车记住自己的调车板设置，登录后多设备同步 ---------- */
+let garage = Object.assign({ cars: [], gone: [], active: null }, store.get('garage', {}));
+const gCar = () => garage.cars.find(c => c.id === garage.active) || null;
+const gSnap = () => ({ board: { ...board }, rig: { scale: rig.scale, tireD: rig.tireD, tireW: rig.tireW }, shell: boardCar || null });
+let gPushT = 0;
+function saveGarage(push = true) {
+  store.set('garage', garage);
+  if (push && sb && remote) { clearTimeout(gPushT); gPushT = setTimeout(() => sb.rpc('cs_garage_save', { p_token: TOKEN, p_data: garage }).then(() => {}), 1500); }
+}
+// Called whenever the board / tyres / overlaid shell change: keep the active car in step.
+function garageTouch() {
+  const c = gCar(); if (!c) return;
+  Object.assign(c, gSnap(), { updated: Date.now() }); saveGarage();
+}
+async function pullGarage() {
+  if (!sb || !remote) return;
+  const { data, error } = await sb.rpc('cs_garage_get', { p_token: TOKEN });
+  if (error) return;                                   // server not set up yet: stay local
+  const srv = data && data.data && Array.isArray(data.data.cars) ? data.data : null;
+  const before = JSON.stringify(garage.cars);
+  if (srv) {
+    const gone = new Set([...(garage.gone || []), ...(srv.gone || [])]);
+    const map = new Map();
+    [...srv.cars, ...garage.cars].forEach(c => { if (gone.has(c.id)) return; const o = map.get(c.id); if (!o || (c.updated || 0) >= (o.updated || 0)) map.set(c.id, c); });
+    garage.cars = [...map.values()].sort((a, b) => (a.created || 0) - (b.created || 0));
+    garage.gone = [...gone].slice(-200);
+    if (!gCar()) garage.active = srv.active && map.has(srv.active) ? srv.active : garage.cars[0]?.id || null;
+  }
+  saveGarage(!srv || JSON.stringify(srv.cars) !== JSON.stringify(garage.cars));
+  if (JSON.stringify(garage.cars) !== before) { const c = gCar(); if (c && route().name === 'setup') useCar(c.id, true); else if (route().name === 'me') { currentPage = null; render(); } }
+}
+function useCar(id, quiet) {
+  const c = garage.cars.find(x => x.id === id); if (!c) return;
+  garage.active = id; saveGarage();
+  board = SetupBoard.validate(c.board || {}) || { ...DEFAULT_BOARD };
+  if (c.rig && SCALES[c.rig.scale]) Object.assign(rig, c.rig);
+  boardCar = c.shell && BY_ID.has(c.shell) ? c.shell : null;
+  store.set('rig', rig); store.set('board', board); store.set('boardCar', boardCar);
+  if ($('#tDial')) {
+    tuner.pos = board[focusK]; syncTuner(); drawBoard(); renderGarageBar(); renderTune();
+    $('#pickCar').innerHTML = boardCarHtml(); $('#tireD').value = rig.tireD; $('#tireW').value = rig.tireW;
+    $$('#scaleSeg button').forEach(b => b.classList.toggle('on', b.dataset.scale === rig.scale)); moveSeg($('#scaleSeg'));
+  }
+  if (!quiet) toast(`已切换到「${c.name}」`);
+}
+function carDialog(car) {
+  const el = document.createElement('div'); el.className = 'cal auth';
+  el.innerHTML = `<form class="login-card"><h2>${car ? '修改车辆' : '加一台车'}</h2>
+    <p class="muted">${car ? '' : '会把调车板现在的设置存进这台车。以后切到它，轴距、轮距、前束外倾、轮胎和叠加的车壳都会自动恢复。'}</p>
+    <input id="gName" maxlength="20" placeholder="车名，比如 我的 S15" value="${esc(car?.name || '')}" required>
+    <input id="gChassis" maxlength="30" placeholder="车架（选填），比如 BMR-X Pro" value="${esc(car?.chassis || '')}">
+    <div class="login-btns"><button type="button" class="btn secondary" id="gCancel">取消</button><button class="btn primary">${car ? '保存' : '存为我的车'}</button></div></form>`;
+  document.body.appendChild(el); $('#gName', el).focus();
+  $('#gCancel', el).onclick = () => el.remove();
+  el.onclick = e => { if (e.target === el) el.remove(); };
+  $('form', el).onsubmit = e => {
+    e.preventDefault(); const name = $('#gName', el).value.trim(), chassis = $('#gChassis', el).value.trim(); if (!name) return;
+    if (car) { Object.assign(car, { name, chassis, updated: Date.now() }); }
+    else { const now = Date.now(); car = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), name, chassis, created: now, updated: now, ...gSnap() }; garage.cars.push(car); garage.active = car.id; }
+    saveGarage(); el.remove(); window.DOU_I18N?.protect([name, chassis]);
+    if ($('#gBar')) renderGarageBar(); if (route().name === 'me') { currentPage = null; render(); }
+    toast(`已存为「${name}」，之后改动会自动保存`);
+  };
+}
+function deleteCar(id) {
+  const c = garage.cars.find(x => x.id === id); if (!c || !confirm(`删除「${c.name}」？这台车存的调车设置会一起删掉。`)) return;
+  garage.cars = garage.cars.filter(x => x.id !== id); garage.gone = [...(garage.gone || []), id];
+  if (garage.active === id) garage.active = garage.cars[0]?.id || null;
+  saveGarage(); if ($('#gBar')) { if (garage.active) useCar(garage.active, true); renderGarageBar(); }
+  if (route().name === 'me') { currentPage = null; render(); }
+}
+function renderGarageBar() {
+  const bar = $('#gBar'); if (!bar) return;
+  window.DOU_I18N?.protect(garage.cars.flatMap(c => [c.name, c.chassis]));
+  if (!garage.cars.length) {
+    bar.innerHTML = `<div class="g-empty"><div><b>存成我的车</b><span>给这套设置起个名字，下次打开直接接着调，登录后换设备也在。</span></div><button class="btn small primary" id="gAdd" type="button">存为我的车</button></div>`;
+  } else {
+    const a = gCar();
+    bar.innerHTML = `<div class="g-head"><span>我的车</span>${a ? `<small><i></i>改动自动保存</small>` : `<small class="g-off">现在的改动没存进哪台车</small>`}</div>
+      <div class="g-cars">${garage.cars.map(c => { const s = c.shell && BY_ID.get(c.shell); return `<button class="g-car${c.id === garage.active ? ' on' : ''}" data-gcar="${esc(c.id)}" type="button">${s ? img(s.thumb, '') : '<i class="g-ico"></i>'}<span>${esc(c.name)}</span></button>`; }).join('')}
+        <button class="g-car g-new" id="gAdd" type="button" aria-label="加一台车">＋</button></div>
+      ${a ? `<div class="g-tools"><button type="button" id="gEdit">改名</button><button type="button" id="gDel">删除</button></div>` : ''}`;
+  }
+  bar.onclick = e => {
+    const c = e.target.closest('[data-gcar]'); if (c) { if (c.dataset.gcar !== garage.active) useCar(c.dataset.gcar); return; }
+    if (e.target.closest('#gAdd')) carDialog();
+    if (e.target.closest('#gEdit')) carDialog(gCar());
+    if (e.target.closest('#gDel')) deleteCar(garage.active);
+  };
+}
+function garageSection() {
+  const spec = c => { const b = c.board || {}; return [`轴距 ${b.wheelbase}`, `前 ${b.frontTrack} / 后 ${b.rearTrack}`, `前束 ${b.frontToe > 0 ? '+' : ''}${b.frontToe}°`, `后束 ${b.rearToe > 0 ? '+' : ''}${b.rearToe}°`, `外倾 ${b.frontCamber}° / ${b.rearCamber}°`].join(' · '); };
+  window.DOU_I18N?.protect(garage.cars.flatMap(c => [c.name, c.chassis]));
+  return `<section class="wrap me-section reveal"><div class="section-head"><div><h2>我的车库</h2><p>每台车记住自己的调车设置，打开调车板就能接着调${remote && loggedIn() ? '，换设备登录也在' : ''}。</p></div></div>
+    <div class="g-list">${garage.cars.map(c => { const s = c.shell && BY_ID.get(c.shell); return `<article class="g-card">
+      <div class="g-card-top">${s ? img(s.thumb, '') : `<i class="g-ico big">${I.ruler}</i>`}<div><b>${esc(c.name)}</b><span>${esc(c.chassis || '未填车架')}${s ? ' · 壳：' + esc(s.name) : ''}</span></div></div>
+      <p class="g-spec">${spec(c)}</p>
+      <footer><span>${c.updated ? ago(c.updated) + '更新' : ''}</span><div><button class="btn small secondary" data-gdel="${esc(c.id)}">删除</button><button class="btn small primary" data-guse="${esc(c.id)}">去调车</button></div></footer></article>`; }).join('')}
+      <button class="g-card g-add" id="gAddCard" type="button"><i>＋</i><b>加一台车</b><span>存下调车板现在的设置</span></button></div></section>`;
+}
+function bindGarageSection() {
+  $$('[data-guse]').forEach(b => b.onclick = () => { garage.active = b.dataset.guse; saveGarage(); useCar(b.dataset.guse, true); location.hash = '#/setup'; });
+  $$('[data-gdel]').forEach(b => b.onclick = () => deleteCar(b.dataset.gdel));
+  if ($('#gAddCard')) $('#gAddCard').onclick = () => carDialog();
+}
+
+/* ---------- 消息：别人在我的车壳下评论、点赞，或回复我评论过的车壳 ---------- */
+let activity = [], seenAct = store.get('seenAct', 0), actLoaded = 0;
+async function loadActivity() {
+  if (!sb || !remote) return;
+  const { data, error } = await sb.rpc('cs_my_activity', { p_token: TOKEN });
+  if (error) return;
+  actLoaded = Date.now();
+  activity = (Array.isArray(data) ? data : []).filter(a => BY_ID.has(a.car_id)).map(a => ({ ...a, ms: Date.parse(a.at) }));
+  window.DOU_I18N?.protect(activity.flatMap(a => [a.nickname, a.content]));
+  actBadge();
+  if (route().name === 'me' && $('#actList')) renderActivity();
+}
+const unreadAct = () => activity.filter(a => a.ms > seenAct).length;
+function actBadge() {
+  const n = unreadAct();
+  $$('[data-nav="me"]').forEach(a => { if (n) a.dataset.badge = n > 9 ? '9+' : n; else delete a.dataset.badge; });
+}
+function activitySection() {
+  if (!remote) return '';
+  return `<section class="wrap me-section reveal" id="actSec"><div class="section-head"><div><h2>消息</h2><p>别人在你的车壳下评论、点赞，或者在你评论过的车壳下回复，都会出现在这里。</p></div></div><div class="act-list" id="actList"><p class="muted">加载中…</p></div></section>`;
+}
+function renderActivity() {
+  const box = $('#actList'); if (!box) return;
+  if (!actLoaded) return;
+  const list = activity.slice(0, 30);
+  box.innerHTML = list.length ? list.map(a => {
+    const c = BY_ID.get(a.car_id), fresh = a.ms > seenAct;
+    const who = a.kind === 'like' ? `<span class="act-heart">${I.heart}</span>` : avatarHtml(a.avatar, a.nickname, 'act-av');
+    const line = a.kind === 'like' ? `「${esc(c.name)}」收到 <b>${a.n}</b> 个赞`
+      : a.kind === 'reply' ? `<b>${esc(a.nickname)}</b> 也在「${esc(c.name)}」下评论了` : `<b>${esc(a.nickname)}</b> 评论了你的「${esc(c.name)}」`;
+    return `<a class="act-item${fresh ? ' new' : ''}" href="#/car/${esc(c.id)}">${who}<div><p>${line}</p>${a.content ? `<q>${esc(a.content)}</q>` : ''}<span>${ago(a.ms)}</span></div>${img(c.thumb, '')}</a>`;
+  }).join('') : `<div class="empty small"><b>还没有消息。</b>投稿一款车壳，有人评论或点赞时会提醒你。</div>`;
+  // Opening 我的 counts as reading; highlight stays for this visit.
+  if (unreadAct()) { seenAct = Date.now(); store.set('seenAct', seenAct); setTimeout(actBadge, 1200); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && remote && Date.now() - actLoaded > 120000) loadActivity(); });
 /* ---------- 比例 / 起步设定 / 症状诊断 / 车壳适配 ---------- */
 const SRC = {
   rcf24: ['RCFans · 1/24 后驱漂移入坑记', 'https://bbs.rcfans.com/forum.php?mod=viewthread&tid=1127598'],
@@ -792,7 +936,7 @@ function applyShellToChassis(c) {
   if (c.rt) board.rearTrack = Math.min(250, Math.max(30, c.rt));
   saveBoard();
 }
-function saveBoard() { store.set('board', board); store.set('boardCar', boardCar); drawBoard(); const pc = $('#pickCar'); if (pc) pc.innerHTML = boardCarHtml(); if (tuneTab === 'fit' && $('#tuneBody') && !saveBoard.busy) { saveBoard.busy = true; renderTune(); saveBoard.busy = false; } }
+function saveBoard() { store.set('board', board); store.set('boardCar', boardCar); drawBoard(); garageTouch(); const pc = $('#pickCar'); if (pc) pc.innerHTML = boardCarHtml(); if (tuneTab === 'fit' && $('#tuneBody') && !saveBoard.busy) { saveBoard.busy = true; renderTune(); saveBoard.busy = false; } }
 let shownBoard = null, boardRaf = 0, boardHits = [];
 // Board redraws are eased: the drawn values glide toward the real ones, so wheels move smoothly.
 function drawBoard() { if ($('#board') && !boardRaf) boardRaf = requestAnimationFrame(renderBoard); }
@@ -1281,6 +1425,7 @@ async function loadRemote() {
     remote = true;
     await checkAdmin(sess.data.session);
     footMeta();
+    loadActivity(); pullGarage();
     const r = route();
     currentPage = null;
     if (r.name === 'car') { renderPage((lastPage.replace(/^#\/?/, '').split(/[?/]/)[0]) || 'home'); openDetail(decodeURIComponent(r.arg || '')); }
@@ -1388,8 +1533,9 @@ function mePage() {
   const name = profile?.nickname || nickname || '车友';
   app.innerHTML = profileHead({ avatar: profile?.avatar, name, editable: !!sb,
       sub: acct ? `已登录 ${esc(acct.email)}${wxLogged ? ' · 已绑定微信' : ''} · 换设备登录同一个账号，车壳、评论、点赞都会同步。` : wxLogged ? '已用微信登录 · 小程序里的车壳和评论都在这里，换设备再登录一次就能同步。' : remote ? (profile?.nickname ? '这台设备上的车库。换设备或清理浏览器数据后会变成新身份。' : '设置昵称和头像，评论和投稿都会带上。') : '连接服务器后可设置昵称和头像。',
-      stats: statsOf(mine) }) + `
+      stats: statsOf(mine) }) + activitySection() + `
   <section class="wrap"><a class="publish-card reveal" href="#/submit"><div><b>发布车壳</b><span>记录作品与实测尺寸</span></div><i>＋</i></a></section>
+  ${garageSection()}
   <section class="wrap me-section reveal"><div class="section-head"><div><h2>我的投稿</h2></div></div>
     ${remote && !loggedIn() ? `<div class="signup-nudge reveal"><div><b>注册一个账号，换手机、换电脑都不丢</b><span>现在的投稿、点赞、评论都只存在这台设备的浏览器里。注册后会原样保存到账号下。</span></div><button class="btn primary small" id="nudgeSignup">免费注册</button></div>` : ''}
     ${mine.length ? `<div class="grid">${mine.map(card).join('')}</div>` : `<div class="empty small"><b>还没有上传过车壳。</b>${isAdmin ? '小程序时代传过的车壳，可以在对应上传者的主页点「认领到这台设备」。' : ''}</div>`}</section>
@@ -1398,6 +1544,7 @@ function mePage() {
   ${remote ? `<section class="wrap me-section reveal"><div class="section-head"><div><h2>赞过的</h2></div></div>
     ${likedList.length ? `<div class="shelf">${likedList.map(card).join('')}</div>` : `<div class="empty small"><b>还没有点过赞。</b></div>`}</section>
   <section class="wrap me-section reveal"><div class="section-head"><div><h2>我的评论</h2></div></div><div id="myComments" class="my-comments"><p class="muted">加载中…</p></div></section>` : ''}`;
+  bindGarageSection(); renderActivity();
   if (!sb) return;
   $('#editName').onclick = () => editProfile();
   if ($('#wxLoginBtn')) $('#wxLoginBtn').onclick = () => wxLoginDialog();
@@ -1498,7 +1645,7 @@ function renderTools() {
     const logs = store.get('toolLogs', []);
     body.innerHTML = `<div class="form-card"><h3>一次改动，一次记录</h3>
       <div class="f-grid">${LOG_FIELDS.map(([k, l]) => `<label class="f ${['change', 'before', 'after'].includes(k) ? 'span2' : ''}"><span>${l}</span><textarea data-g="log" data-k="${k}" rows="${['change', 'before', 'after'].includes(k) ? 2 : 1}" maxlength="300">${esc((toolDraft.log || {})[k] || '')}</textarea></label>`).join('')}</div>
-      <button class="btn primary" id="saveLog">保存记录</button><p class="muted small-note">会同时存下调车板当前的尺寸、前束、外倾、Caster 和阿克曼设置。只存在这台设备的浏览器里，最多 50 条。</p></div>
+      <button class="btn primary" id="saveLog">保存记录</button><p class="muted small-note">会同时存下调车板当前的尺寸、前束、外倾和 Caster 设置。只存在这台设备的浏览器里，最多 50 条。</p></div>
       ${cmpIds.length ? `<div class="form-card" id="cmpCard">${cmpHtml(logs)}</div>` : ''}
       <div class="log-list">${logs.length ? logs.map(l => `<article class="log-item ${cmpIds.includes(l.id) ? 'picked' : ''}"><header><b>${esc(l.fields.car)}</b><span>${esc(l.date)}</span></header>
         <p>${esc(l.fields.change)}</p><small>${esc([l.fields.surface, l.fields.tyre].filter(Boolean).join(' · '))}</small>
@@ -1529,6 +1676,7 @@ function bindTools() {
   const tb = $('#toeToBoard'); if (tb) tb.onclick = () => { const t = SetupTools.toe(toolDraft.toe || {}); const v = Math.max(-5, Math.min(5, Math.round(parseFloat(t.side) * 2) / 2)); board.frontToe = v; saveBoard(); toast(`已把前束 ${v}° 带入调车板（按 0.5° 取整）`); };
   const sl = $('#saveLog'); if (sl) sl.onclick = () => {
     const f = Object.fromEntries(LOG_FIELDS.map(([k]) => [k, String((toolDraft.log || {})[k] || '').trim().slice(0, 300)]));
+    if (!f.car && gCar()) f.car = gCar().name;
     if (!f.car || !f.change || !f.after) return toast('至少填写车架、这次改动和试车结果');
     const logs = store.get('toolLogs', []);
     if (logs.length >= 50) return toast('已存满 50 条，请先删掉旧记录');
