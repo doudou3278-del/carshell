@@ -472,7 +472,7 @@ function setup() {
         </div></details>
       <button class="bsheet-reset" id="resetBoard">恢复默认</button>
     </div>
-    <div class="board-wrap"><div class="board-card" id="boardCard"><canvas id="board"></canvas>
+    <div class="board-wrap"><div class="board-card" id="boardCard"><canvas id="board"></canvas><div class="bpop" id="bpop" hidden></div>
       <div class="board-bar"><button class="status" id="boardStatus" type="button"><i></i>未校准</button><span style="display:flex;gap:8px"><button class="btn small secondary" id="calBtn">${I.ruler} 校准</button><button class="fs-btn" id="fsBtn" type="button">${I.expand}<span>全屏</span></button></span></div>
     </div></div>
   </section>
@@ -481,18 +481,78 @@ function setup() {
     <div class="seg tune-seg" id="tuneSeg"><i></i><button data-t="base">起步设定</button><button data-t="fix">症状诊断</button><button data-t="fit">车壳适配</button></div>
     <div id="tuneBody"></div>
   </section>`;
-  $('#tGrid').onclick = e => { const b = e.target.closest('[data-k]'); if (b) selectParam(b.dataset.k, true); };
+  $('#tGrid').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { closePop(); selectParam(b.dataset.k, true); } };
   $('#resetBoard').onclick = () => { board = { ...DEFAULT_BOARD }; boardCar = null; saveBoard(); syncTuner(); toast('已恢复默认'); };
   $('#pickCar').onclick = () => openSpot('pick');
   $('#calBtn').onclick = calibrate;
   $('#boardStatus').onclick = () => { if (!isCal()) calibrate(); };
   bindTuner();
+  bindBoardTap();
   bindRig();
   renderTune();
   $('#fsBtn').onclick = toggleBoardFull;
   shownBoard = null;
   drawBoard();
   if (!isCal() && !sessionStorage.getItem('dou.calWarned')) setTimeout(calWarn, 450);
+}
+/* ---------- tap a line / wheel on the board → small adjust popover ---------- */
+const hitAt = (x, y) => { for (let i = boardHits.length - 1; i >= 0; i--) { const h = boardHits[i]; if (x >= h.x1 && x <= h.x2 && y >= h.y1 && y <= h.y2) return h; } return null; };
+function bindBoardTap() {
+  const cv = $('#board'), pop = $('#bpop'); let down = null;
+  const local = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('pointerdown', e => { down = local(e); });
+  cv.addEventListener('pointerup', e => {
+    if (!down) return; const [x, y] = local(e), moved = Math.hypot(x - down[0], y - down[1]) > 8; down = null; if (moved) return;
+    const h = hitAt(x, y);
+    if (!h) { closePop(); return; }
+    selectParam(h.k, false); openPop(h, x, y);
+  });
+  cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const [x, y] = local(e); cv.style.cursor = hitAt(x, y) ? 'pointer' : ''; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
+}
+function openPop(h, x, y) {
+  const pop = $('#bpop'), card = $('#boardCard'); if (!pop) return;
+  pop.hidden = false; pop.dataset.k = focusK; syncPop();
+  const W = card.clientWidth, H = card.clientHeight, pw = pop.offsetWidth, ph = pop.offsetHeight;
+  // Sit beside the tapped line/wheel so it stays visible; fall back to below/above it.
+  const clampY = t => Math.max(56, Math.min(H - ph - 8, t)), clampX = l => Math.max(8, Math.min(W - pw - 8, l));
+  let left, top, tall = h.y2 - h.y1 > h.x2 - h.x1;
+  const fitR = h.x2 + 14 + pw < W - 8, fitL = h.x1 - 14 - pw > 8;
+  if ((tall || h.k.includes('Toe')) && (fitR || fitL)) {
+    left = fitR && (x > W / 2 || !fitL) ? h.x2 + 14 : h.x1 - 14 - pw; top = clampY(y - ph / 2);
+  } else {
+    left = clampX(x - pw / 2); top = h.y2 + 10 + ph < H - 8 ? h.y2 + 10 : clampY(h.y1 - 10 - ph);
+  }
+  pop.style.left = left + 'px'; pop.style.top = top + 'px';
+  pop.classList.remove('in'); void pop.offsetWidth; pop.classList.add('in');
+}
+function closePop() { const pop = $('#bpop'); if (pop && !pop.hidden) { pop.classList.remove('in'); pop.hidden = true; } }
+function syncPop() {
+  const pop = $('#bpop'); if (!pop || pop.hidden) return;
+  if (pop.dataset.k !== focusK) { closePop(); return; }
+  const k = focusK, c = CTL_BY[k], v = board[k], hint = hintOf(k, v);
+  const quick = (QUICK[k] || [[DEFAULT_BOARD[k], '默认']]).slice(0, 3);
+  const sc = boardCar && BY_ID.get(boardCar), sv = sc && c[5] === 'mm' ? { wheelbase: sc.wb, frontTrack: sc.ft, rearTrack: sc.rt }[k] : null;
+  if (sv) quick.unshift([sv, '对齐车壳']);
+  const fresh = !pop.firstChild;
+  if (fresh || pop.dataset.built !== k) {
+    pop.dataset.built = k;
+    pop.innerHTML = `<div class="bp-head"><b>${TITLES[k]}</b><button class="bp-x" type="button" aria-label="关闭">×</button></div>
+      <div class="bp-row"><button class="bp-step" data-d="-1" type="button" aria-label="减少">−</button><button class="bp-val" type="button" title="点一下直接输入"></button><button class="bp-step" data-d="1" type="button" aria-label="增加">+</button></div>
+      <div class="bp-quick"></div>`;
+    $('.bp-x', pop).onclick = closePop;
+    $$('.bp-step', pop).forEach(b => {
+      let t, n; const nudge = d => { setVal(focusK, board[focusK] + d * c[4]); tuner.pos = board[focusK]; drawRuler(); };
+      const stop = () => { clearTimeout(t); b.classList.remove('hold'); };
+      b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); n = 0; nudge(+b.dataset.d); b.classList.add('hold');
+        const rep = () => { n++; nudge(+b.dataset.d * (n > 12 ? 4 : 1)); t = setTimeout(rep, n > 4 ? 45 : 110); }; t = setTimeout(rep, 380); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+    });
+    $('.bp-val', pop).onclick = () => $('#tBig').click();
+    $('.bp-quick', pop).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; setVal(focusK, +b.dataset.v); tuner.pos = board[focusK]; drawRuler(); };
+  }
+  $('.bp-val', pop).innerHTML = `${fmtVal(k, v)}${c[5] === '°' ? '°' : `<small>${c[5]}</small>`}${hint ? `<em>${hint}</em>` : ''}`;
+  $('.bp-quick', pop).innerHTML = quick.map(([qv, l]) => `<button class="t-chip${qv === v ? ' on' : ''}" data-v="${qv}" type="button">${l}</button>`).join('');
 }
 function calWarn() {
   if (route().name !== 'setup' || isCal() || $('.cw')) return;
@@ -546,6 +606,7 @@ function syncTuner() {
   if (sc && c[5] === 'mm') { const sv = { wheelbase: sc.wb, frontTrack: sc.ft, rearTrack: sc.rt }[k]; if (sv) quick.unshift([sv, '对齐车壳 ' + sv]); }
   $('#tQuick').innerHTML = quick.map(([qv, l]) => `<button class="t-chip${qv === v ? ' on' : ''}" data-v="${qv}" type="button">${l}</button>`).join('')
     + (c[5] === 'mm' && k !== 'wheelbase' ? `<button class="t-chip ghost" data-sync type="button">${k === 'frontTrack' ? '后轮距跟它一样' : '前轮距跟它一样'}</button>` : '');
+  syncPop();
   drawRuler();
 }
 function drawRuler() {
@@ -732,7 +793,7 @@ function applyShellToChassis(c) {
   saveBoard();
 }
 function saveBoard() { store.set('board', board); store.set('boardCar', boardCar); drawBoard(); const pc = $('#pickCar'); if (pc) pc.innerHTML = boardCarHtml(); if (tuneTab === 'fit' && $('#tuneBody') && !saveBoard.busy) { saveBoard.busy = true; renderTune(); saveBoard.busy = false; } }
-let shownBoard = null, boardRaf = 0;
+let shownBoard = null, boardRaf = 0, boardHits = [];
 // Board redraws are eased: the drawn values glide toward the real ones, so wheels move smoothly.
 function drawBoard() { if ($('#board') && !boardRaf) boardRaf = requestAnimationFrame(renderBoard); }
 function renderBoard() {
@@ -753,6 +814,7 @@ function renderBoard() {
   const fit = Math.max(1.2, Math.min(3.78, (rect.height - 70) / lenMm, (rect.width - 90) / (Math.max(board.frontTrack, board.rearTrack) + rig.tireW * 2 + 40)));
   const g = SetupBoard.draw(ctx, rect.width, rect.height, ok ? cal.scale : { x: fit, y: fit }, vals, ok, null, null, false, null,
     { tire: { w: rig.tireW, d: rig.tireD }, focus: focusK, shell: sc && sc.wb ? { wb: sc.wb, ft: sc.ft, rt: sc.rt, len: sc.len, name: sc.name } : null });
+  boardHits = g.hits || []; canvas.dataset.hits = JSON.stringify(boardHits.map(h => [h.k, Math.round((h.x1 + h.x2) / 2), Math.round((h.y1 + h.y2) / 2)]));
   const st = $('#boardStatus');
   if (st) { st.classList.toggle('ok', ok); st.classList.toggle('warn', !ok); st.innerHTML = '<i></i>' + (ok ? '已校准 · 1:1' : '未校准 · 尺寸仅示意') + (g.fits ? '' : ' · 超出屏幕'); $('#calBtn')?.classList.toggle('need', !ok); }
   const rs = $('#rigSum'); if (rs) rs.textContent = `${rig.scale} · ${rig.tireD} × ${rig.tireW} mm`;

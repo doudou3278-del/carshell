@@ -54,6 +54,8 @@ function draw(ctx, width, height, scale, values, calibrated, reference, steering
   var colors = normalizeColors(lineColors)
   var g = geometry(width, height, scale, values)
   var cx = g.centerX, cy = g.centerY, sx = scale.x, sy = scale.y
+  var hits = g.hits = []
+  function hit(k, x1, y1, x2, y2) { hits.push({ k: k, x1: Math.min(x1, x2), y1: Math.min(y1, y2), x2: Math.max(x1, x2), y2: Math.max(y1, y2) }) }
   var ACC = '#00ff66', AMB = '#ffc66d', DIM = 'rgba(200,255,217,.55)', FONT = '-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif'
   var X = function(mm) { return cx + mm * sx }, Y = function(mm) { return cy + mm * sy }
   if (transparentBackground) ctx.clearRect(0, 0, width, height)
@@ -161,6 +163,7 @@ function draw(ctx, width, height, scale, values, calibrated, reference, steering
       ;[-1, 1].forEach(function(s) { line(X(s * half), Y(y) - 5, X(s * half), Y(y) + 5, col, on ? 2 : 1) })
     })
     pill(label, cx, Y(y), on ? ACC : DIM, on)
+    hit(label.indexOf('前') === 0 ? 'frontTrack' : 'rearTrack', X(-half) + 14, Y(y) - 16, X(half) - 14, Y(y) + 16)
   }
   var ft = values.frontTrack, rt = values.rearTrack
   dimH(fy, fx, '前轮距 ' + ft, focus === 'frontTrack')
@@ -172,6 +175,7 @@ function draw(ctx, width, height, scale, values, calibrated, reference, steering
     line(X(wbX), Y(fy), X(wbX), Y(ry), wc, wOn ? 2 : 1)
     ;[fy, ry].forEach(function(y) { line(X(wbX) - 5, Y(y), X(wbX) + 5, Y(y), wc, wOn ? 2 : 1) })
   })
+  hit('wheelbase', X(wbX) - 18, Y(fy) + 6, X(wbX) + 18, Y(ry) - 6)
   ctx.save(); ctx.translate(X(wbX), cy); ctx.rotate(-Math.PI / 2); pill('轴距 ' + values.wheelbase, 0, 0, wOn ? ACC : DIM, wOn); ctx.restore()
 
   // ----- wheels -----
@@ -179,6 +183,7 @@ function draw(ctx, width, height, scale, values, calibrated, reference, steering
     var xx = side * (front ? fx : rx), yy = front ? fy : ry
     var toe = front ? values.frontToe : values.rearToe, a = toe * side * Math.PI / 180
     var on = focus === (front ? 'frontToe' : 'rearToe')
+    hit(front ? 'frontToe' : 'rearToe', X(xx - hw) - 10, Y(yy - hd) - 8, X(xx + hw) + 10, Y(yy + hd) + 8)
     var P = function(u, v) { return [X(xx + u * Math.cos(a) + v * Math.sin(a)), Y(yy - u * Math.sin(a) + v * Math.cos(a))] }
     // Straight-ahead reference + angle wedge when toe is focused.
     if (on || Math.abs(toe) >= .1) {
@@ -221,6 +226,7 @@ function draw(ctx, width, height, scale, values, calibrated, reference, steering
     var yy = (front ? fy : ry) + (front ? 1 : -1) * Math.min(28, values.wheelbase / 4.2)
     var gap = Math.min(16, (front ? fx : rx) * .42), ground = yy + hd * .55
     var col = on ? ACC : 'rgba(200,255,217,.5)'
+    hit(front ? 'frontCamber' : 'rearCamber', X(-gap - hw - 6), Y(ground - hd * 1.2) - 4, X(gap + hw + 6), Y(ground) + 18)
     line(X(-gap - hw - 5), Y(ground), X(gap + hw + 5), Y(ground), 'rgba(255,255,255,.2)', 1)
     ;[-1, 1].forEach(function(side) {
       var ang = side * camber * Math.PI / 180, h = hd * .55 * 2
@@ -238,6 +244,7 @@ function draw(ctx, width, height, scale, values, calibrated, reference, steering
   if (cas || focus === 'caster') {
     var on = focus === 'caster', col = on ? ACC : 'rgba(200,255,217,.5)', R = Math.min(9, values.wheelbase / 10) * Math.min(sx, sy)
     var ccx = cx, ccy = cy - 6
+    hit('caster', ccx - R * 2, ccy - R * 2, ccx + R * 2, ccy + R + 18)
     ctx.beginPath(); ctx.arc(ccx, ccy, R, 0, Math.PI * 2); ctx.strokeStyle = col; ctx.lineWidth = on ? 1.8 : 1; ctx.stroke()
     line(ccx - R * 1.6, ccy + R, ccx + R * 1.6, ccy + R, 'rgba(255,255,255,.2)', 1)
     ctx.setLineDash([2, 3]); line(ccx, ccy + R, ccx, ccy - R * 1.9, 'rgba(255,255,255,.25)', 1); ctx.setLineDash([])
@@ -246,6 +253,7 @@ function draw(ctx, width, height, scale, values, calibrated, reference, steering
     text('主销后倾 ' + cas + '°', ccx, ccy + R + 15, col, 'center', on ? 12 : 10, on ? 600 : 400)
     text('← 车头', ccx - R * 1.6, ccy - R * 1.2, 'rgba(200,255,217,.35)', 'left', 9)
   }
+  text('点线条或车轮可以直接调', width - 10, height - 22, 'rgba(200,255,217,.4)', 'right', 11)
   text('车头 ↑', cx + 8, 18, 'rgba(0,255,102,.6)', 'left', 11, 500)
   if (reference) {
     var rx0 = 40, ry0 = 64
