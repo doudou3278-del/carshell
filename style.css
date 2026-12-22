@@ -1717,3 +1717,16 @@ html[lang=en] .fg{grid-template-columns:76px minmax(50px,1fr) 108px}
 .d-manage{flex-wrap:wrap}
 .form-card[hidden]{display:none}
 .edit-cancel{display:flex;justify-content:center;width:100%;margin-top:10px}
+
+/* 电设疑难 */
+h2.trial-lead{letter-spacing:-.02em}
+.sym-grid+.trial-lead{margin-top:28px}
+.e-order{margin-top:32px;padding:22px;border-radius:var(--r);background:var(--card)}
+.e-order h2{font-size:21px;letter-spacing:-.02em}
+.e-order ol{margin:12px 0;padding-left:0;list-style:none;counter-reset:o}
+.e-order li{counter-increment:o;display:grid;grid-template-columns:30px 64px 1fr;gap:4px 8px;align-items:baseline;padding:11px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.5}
+.e-order li:first-child{border-top:0}
+.e-order li::before{content:counter(o);font-size:20px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.e-order li span{color:#c7c7cc}
+.e-order>p{font-size:14px;color:var(--near);margin-bottom:12px}
+@media (max-width:760px){.e-order{padding:18px 16px}.e-order li{grid-template-columns:26px 56px 1fr}}

@@ -547,17 +547,17 @@ const TITLES = { wheelbase: '轴距', frontTrack: '前轮距', rearTrack: '后�
 const GROUPS = [['size', '尺寸'], ['front', '前轮'], ['rear', '后轮'], ['ride', '其他']];
 /* Reference ranges and what each direction does. Starting points only; sources are listed on the page. */
 const REF = {
-  wheelbase: { note: '常见可调范围：HPI D24 是 95 到 110，BMR-X Pro 是 99.5 到 117。' },
-  frontTrack: { note: '前轮距比后轮距略宽一点，甩起来更柔和。左右要一样。' },
+  wheelbase: { note: '常见可调范围：HPI D24 是 95 到 110，BMR-X Pro 是 99.5 到 117。蚊车车友的经验是越长越稳。' },
+  frontTrack: { note: '前轮距比后轮距略宽一点，甩起来更柔和。收得太窄容易抖舵。左右要一样。' },
   rearTrack: { note: '比前轮距略窄一点。左右要一样。' },
-  frontCamber: { lo: -7, hi: -5, start: -6, less: '更负：大角度时前轮不容易翻到外侧边。太负会丢转向抓地，有的车架过了 −7° 会卡。', more: '往 0 靠：停着更平，打满方向时容易压外侧边。', tip: '左右一定要一样，不然会跑偏。' },
-  rearCamber: { lo: -3, hi: -2, start: -2.5, less: '更负：不少蚊车车友用它减甩。', more: '往 0 靠：尾巴更容易甩开。', tip: '这项各家说法不一，以你试车为准。' },
+  frontCamber: { lo: -9, hi: -4, start: -6, less: '更负：大角度时前轮不容易翻到外侧边。太负会丢转向抓地，有的车架过了 −7° 会卡。', more: '往 0 靠：停着更平，打满方向时容易压外侧边。', tip: '国内车友多在 −4° 到 −6°，也有调到 −9° 的。左右一定要一样。' },
+  rearCamber: { lo: -4, hi: -2, start: -2.5, less: '更负：蚊车容易过甩，后轮趴一点能减甩。', more: '往 0 靠：出弯推力更足，尾巴也更容易甩开。', tip: '1/10 常说后轮不用趴，蚊车不一样，太轻太贼。' },
   caster: { lo: 6, hi: 10, start: 8, less: '减小：转向更灵，回正弱。', more: '加大：更稳、回正强，转向变钝。', tip: '改完要重新核对前束。有的 1/24 车架不能调后倾。' },
   frontToe: { lo: -1, hi: 0, start: -0.5, less: '外八：入弯更快，带一点更稳。太多直线会发飘。', more: '内八：漂移一般不用，打方向时别让前轮变成内八。', tip: '数值是单侧的。' },
   rearToe: { lo: 1, hi: 3, start: 1.5, less: '减小：车尾更容易转起来。', more: '内八加大：尾巴更稳，转得慢。', tip: '数值是单侧的。' },
   frontRide: { note: '1/24 没有统一数值。先保证前轮下摆臂离地至少 3 mm，底盘不刮地。装好电池和车壳再量。' },
-  rearRide: { note: '1/24 没有统一数值。1/10 常见做法是后面比前面高 1 mm 左右。' },
-  gyro: { note: '每次加一小步，加到方向开始抖，再退一点。这里记下你遥控器上的数。' } };
+  rearRide: { note: '1/24 没有统一数值。先让底盘前后平行于地面，再微调。' },
+  gyro: { start: 50, note: '车友多从 50% 开始。太高会推头、漂不出去，太低容易过甩。小场地往下减，大场地 50% 到 60%。先设好限位再调感度。' } };
 const ANGLES = ['frontCamber', 'caster', 'frontToe', 'rearCamber', 'rearToe'];
 const isUnset = (k, v = board[k]) => CTL_BY[k][6] === 'ride' && !v;
 const offRef = k => { const f = REF[k]; return !!f && f.lo != null && (board[k] < f.lo || board[k] > f.hi); };
@@ -625,8 +625,8 @@ function setup() {
       <div class="board-bar"><button class="status" id="boardStatus" type="button"><i></i>未校准</button><span style="display:flex;gap:8px"><button class="btn small secondary" id="calBtn">${I.ruler} 校准</button><button class="fs-btn" id="fsBtn" type="button">${I.expand}<span>全屏</span></button></span></div>
     </div></div>
   </section>
-  <section class="wrap"><a class="trial-link" href="#/setup?tab=trial"><div><b>车不好开？</b><span>推头、过甩、方向抖，一步一步找原因。</span></div>${I.arrow}</a>
-    <details class="fine"><summary>数值依据</summary><p>绿色范围是起点，不是答案。1/24 的公开资料很少，外倾、束角和轮距主要参考 HPI D24 的实测建议和 RCFans 车友帖，后倾和后束参考 1/10 资料。路面、轮胎、车架不同，结果会差很多。</p>${srcLinks(['d24', 'rcfTune', 'rcfJ2', 'marcus', 'ae', 'bmr'])}</details></section>`;
+  <section class="wrap"><a class="trial-link" href="#/setup?tab=trial"><div><b>车不好开？</b><span>推头、过甩、抖舵、断电，一步一步找原因。</span></div>${I.arrow}</a>
+    <details class="fine"><summary>数值依据</summary><p>绿色范围是起点，不是答案。外倾、感度和轮距主要参考国内蚊车车友在 RCFans 和抖音讲的经验，再对照 HPI D24 的建议。后倾和后束还没找到 1/24 的数，参考的是 1/10。路面、轮胎、车架不同，结果会差很多。</p>${srcLinks(['rcf24', 'rcfTune', 'rcfYear', 'dyFrame', 'dySkill', 'd24', 'marcus', 'ae', 'bmr'])}</details></section>`;
   $('#tGrid').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { closePop(); selectParam(b.dataset.k, true); } };
   $('#resetBoard').onclick = () => { store.set('mineSet', false); board = { ...DEFAULT_BOARD }; boardCar = null; saveBoard(); syncTuner(); toast('已恢复默认'); };
   $('#undoBtn').onclick = undoBoard;
@@ -1023,31 +1023,53 @@ const SRC = {
   d24: ['1/24 · DriftTracks 的 HPI D24 设定建议', 'https://drifttracks.de/hpi-stage-d24?lang=en'],
   marcus: ['Marcus RWD RC Drift · 前轮定位', 'https://ameblo.jp/marcus38060/entry-12351833320.html'],
   order: ['CompetitionX · 调校顺序', 'https://www.competitionx.com/rc-tuning-guide-set-up-order/'],
+  dyFrame: ['抖音 · 漂移车架调试合集（空谷模研社等）', 'https://www.douyin.com/shipin/7327227030402287643'],
+  dyGyro: ['抖音 · 陀螺仪防抖和优先级（kimi 龙等）', 'https://www.douyin.com/shipin/7371040863901861938'],
+  dySkill: ['抖音 · RC 漂移技巧和感度', 'https://www.douyin.com/shipin/7314636327004309523'],
+  rcfShake: ['RCFans · 感度 100 不抖舵', 'https://www.rcfans.com/thread-1058561-1-1.html'],
+  rcfGyro: ['RCFans · 陀螺仪安装设置', 'https://www.rcfans.com/thread-1186889-1-1.html'],
+  rcfFaq: ['RCFans · 陀螺仪常见问题', 'https://www.rcfans.com/thread-940711-1-1.html'],
+  hw: ['好盈电调说明书 · 故障处理', 'https://www.hobbywing.com/uploads/file/20260317/5dca5bc9198a0a0cddac77024ed9df27.pdf'],
   bmr: ['BMR-X Pro 1/24 后驱车架介绍', 'https://k.sina.cn/article_1760441023_68ee32bf00100zhnb.html'],
   angle: ['Why Drift Cars Run More Steering Angle', 'https://scarles.co.nz/blogs/news/why-drift-cars-run-more-steering-angle-and-how-to-get-it']
 };
 /* ---------- 试车：症状 → 先查 → 一次改一项 → 跑两圈 → 记下来 ---------- */
 const leadStep = () => { const L = leadCamber(); return L > 2 ? [{ k: 'frontCamber', d: -1, why: `方向打满时领先轮大约 +${L}°，压在外侧边。外倾更负能让它放平。` }, { k: 'caster', d: -1, why: '后倾小一点，领先轮的负外倾被抵消得少，转向也更灵。' }]
   : L < -2 ? [{ k: 'frontCamber', d: 1, why: `方向打满时领先轮大约 ${L}°，压在内侧边。外倾往 0 靠能多一点着地面积。` }, { k: 'caster', d: 1, why: '后倾大一点，打满方向时领先轮更容易放平。' }] : []; };
+const M = (id, title, why) => ({ id, title, why });   // a fix done on the car or the radio, not on the sheet
 const SYMPTOMS = [
-  { id: 'push', t: '推头', d: '车头往外跑，横不起来', src: ['d24', 'ae', 'marcus'], check: ['前胎有没有磨平、沾灰，左右是不是同一批', '方向能不能打到底，有没有被限位或遥控器行程挡住', '打满时前轮有没有蹭到车壳'],
-    steps: () => [...leadStep(), { k: 'frontToe', d: -0.5, why: '前轮外八多一点，入弯反应更快。' }, { k: 'rearToe', d: -0.5, why: '后轮内八少一点，车尾更容易转起来。' }, { k: 'frontRide', d: -0.5, why: '车头低一点，重量更容易压到前轮。别低到刮地。' }] },
-  { id: 'spin', t: '过甩', d: '一给油就转圈，接不住', src: ['d24', 'ae', 'rcf24'], check: ['油门上限先降到 75% 试试，出弯慢慢给油', '后胎有没有沾灰、磨损，左右是不是一样', '拎起车转一下车身，陀螺仪有没有往反方向修正'],
-    steps: () => [{ k: 'rearToe', d: 0.5, why: '后轮内八多一点，尾巴更稳，转得慢。' }, { k: 'gyro', d: 5, why: '感度高一点，反打修正更多。开始抖就退回来。' }, { k: 'frontTrack', d: 1, why: '前轮距比后轮距略宽，甩起来没那么突然。' }, { k: 'rearCamber', d: -0.5, why: '不少蚊车车友用后轮负外倾减甩。' }] },
-  { id: 'shake', t: '方向抖', d: '前轮来回抖，像在打架', src: ['d24', 'ae', 'marcus', 'rcfYear'], check: ['陀螺仪方向对不对：车尾往左甩，前轮应该往左打', '舵机臂、拉杆、球头有没有松旷', '陀螺仪有没有粘牢'],
-    steps: () => [{ k: 'gyro', d: -5, why: '感度太高最常见。退一小步，不抖为止。' }, ...(board.frontToe < -0.5 ? [{ k: 'frontToe', d: 0.5, why: '前轮外八太多，直线会发飘。' }] : []), { k: 'caster', d: 1, why: '后倾大一点更稳，回正更强。' }] },
-  { id: 'slow', t: '换向慢', d: '左右甩过去时拖泥带水', src: ['marcus', 'ae'], check: ['舵机速度够不够，电压是不是低了', '悬架有没有发涩，摆臂能不能自己落下去', '陀螺仪感度是不是压住了你的方向'],
-    steps: () => [{ k: 'caster', d: -1, why: '后倾太大转向会变钝。' }, { k: 'frontToe', d: -0.5, why: '前轮外八多一点，初段反应更快。' }, { k: 'rearToe', d: -0.5, why: '后轮内八少一点，车尾过渡更快。' }] },
+  { id: 'push', t: '推头', d: '车头往外跑，横不起来', src: ['dySkill', 'rcfYear', 'd24', 'marcus'], check: ['前胎有没有磨平、沾灰，左右是不是同一批', '方向能不能打到底，有没有被限位或遥控器行程挡住', '蚊车车头轻，前面能不能加点配重'],
+    steps: () => [{ k: 'gyro', d: -10, why: '感度太高，陀螺仪一直帮你把车头拉直，就漂不出去。' }, ...leadStep(), { k: 'frontToe', d: -0.5, why: '前轮外八多一点，入弯反应更快。' }, { k: 'rearToe', d: -0.5, why: '后轮内八少一点，车尾更容易转起来。' }, { k: 'frontRide', d: -0.5, why: '车头低一点，重量更容易压到前轮。别低到刮地。' }] },
+  { id: 'spin', t: '过甩', d: '一给油就转圈，接不住', src: ['rcf24', 'dySkill', 'd24', 'ae'], check: ['油门上限先降到 75% 试试，出弯慢慢给油', '后胎有没有沾灰、磨损，左右是不是一样', '车尾往左甩，前轮应该往左打。反了先去看「陀螺仪帮倒忙」'],
+    steps: () => [{ k: 'gyro', d: 10, why: '感度低了，反打跟不上。开始抖就退回来。' }, { k: 'rearCamber', d: -0.5, why: '蚊车又轻又快，后轮趴一点能减甩。' }, { k: 'rearToe', d: 0.5, why: '后轮内八多一点，尾巴更稳，转得慢。' }, { k: 'frontTrack', d: 1, why: '前轮距比后轮距略宽，甩起来没那么突然。' }] },
+  { id: 'slow', t: '换向慢', d: '左右甩过去时拖泥带水', src: ['marcus', 'ae', 'dyGyro'], check: ['舵机速度够不够，电压是不是低了', '悬架有没有发涩，摆臂能不能自己落下去', '遥控器有「优先级」的，把手轮优先调高一点'],
+    steps: () => [{ k: 'gyro', d: -5, why: '感度太高会跟你抢方向。' }, { k: 'caster', d: -1, why: '后倾太大转向会变钝。' }, { k: 'frontToe', d: -0.5, why: '前轮外八多一点，初段反应更快。' }, { k: 'rearToe', d: -0.5, why: '后轮内八少一点，车尾过渡更快。' }] },
   { id: 'grab', t: '突然咬住', d: '滑着滑着一顿，或者跳一下', src: ['d24', 'ae'], check: ['底盘和前轮下摆臂有没有刮地，离地至少留 3 mm', '压一压四个角，悬架有没有卡', '地面有没有灰、接缝，胎面有没有粘东西'],
     steps: () => [{ k: 'frontRide', d: 0.5, why: '车头高一点，先排除刮地。' }, { k: 'rearRide', d: 0.5, why: '车尾高一点，先排除刮地。' }, ...(board.frontCamber < -7 ? [{ k: 'frontCamber', d: 1, why: '前外倾过了 −7°，有的车架前悬架会卡。' }] : [])] },
-  { id: 'pull', t: '直线跑偏', d: '松手自己往一边走', src: ['marcus', 'd24'], check: ['左右前轮外倾量一遍，必须一样。会往外倾小的那边跑', '左右拉杆长度一样，前束左右一样', '遥控器方向微调归零，舵机臂回到正中', '左右轮距、左右胎是不是一样'], steps: () => [] }
+  { id: 'lift', t: '一松油就断', d: '收油的瞬间车头一沉，漂移断掉', src: ['dySkill', 'hw'], check: ['松开扳机时轮子是自己滑行，还是像被刹住', '电池是不是装得太靠前'],
+    steps: () => [M('drag', '把电调的拖刹调小', '拖刹大，一松油就等于踩刹车，重量往前跑，车尾就乱了。先调到最小试。'), M('feather', '收油别收到底', '留一点点油门，让后轮一直转着。')] },
+  { id: 'pull', t: '直线跑偏', d: '松手自己往一边走', src: ['marcus', 'dyFrame', 'd24'], check: ['左右前轮外倾量一遍，必须一样。会往外倾小的那边跑', '左右拉杆长度一样，前束左右一样', '左右轮距、左右胎是不是一样'],
+    steps: () => [M('center', '先装正舵机臂，再调微调', '通电回中以后再装舵机臂，尽量居中。微调只用来修最后一点点，差得多会让一边打不满。')] },
+  { id: 'shake', g: 'e', t: '抖舵', d: '前轮来回抖，松手走 S 形', src: ['dyFrame', 'rcfShake', 'rcfFaq', 'dyGyro'], check: ['拉杆、球头、舵机臂有没有松旷，转向顺不顺', '陀螺仪有没有粘牢，有没有挨着电机', '最近是不是换了壳、收窄了轮距'],
+    steps: () => [M('epa', '重设陀螺仪的左右限位', '最常见的原因。先在遥控器上设好舵机左右行程，再让陀螺仪记住同样的左右限位。动过前悬架也要重设。'), { k: 'gyro', d: -10, why: '限位设好了还抖，再退感度。' }, M('arm', '换短一点的舵机臂', '舵机臂孔位往里挪，舵机多转一点轮子才打满，抖动会小很多。遥控器行程跟着放大。'), { k: 'caster', d: 1, why: '后倾大一点，有车友靠这个压住了抖舵。' }, M('digi', '核对陀螺仪的舵机模式', '数字舵机选数字模式，模拟舵机选模拟模式。选错会吱吱响、发热、一直抖。')] },
+  { id: 'rev', g: 'e', t: '陀螺仪帮倒忙', d: '一漂就掉头，越救越转', src: ['rcfGyro', 'rcfFaq'], check: ['拎起车，车尾往左摆，前轮应该自己往左打。往右打就是反了', '遥控器手轮往左，前轮也得往左。不对先改遥控器的舵机反向'],
+    steps: () => [M('gyrorev', '把陀螺仪方向反过来', '陀螺仪上有正反开关，或者长按设置键。改完再拎起来摆一次车尾，确认方向对了。'), M('gainwire', '检查感度线插对没有', '单根的感度线一般插接收机 3 或 4 通道。插了这根线，陀螺仪上的旋钮就不管用了，要在遥控器上调。')] },
+  { id: 'creep', g: 'e', t: '不给油自己走', d: '扳机没动，车慢慢往前或往后溜', src: ['hw'], check: ['遥控器油门微调是不是没归零', '最近是不是换过遥控器或电调'],
+    steps: () => [M('thr', '重新校准电调的油门行程', '把中位、最大油门、最大刹车三个点重新存一遍。把车架空再做，别让轮子着地。'), M('fs', '顺手设好失控保护', '遥控器里把油门的失控保护设成中位，断信号时车会自己停。')] },
+  { id: 'cut', g: 'e', t: '一给油就断电', d: '舵机一抽，灯灭一下又亮', src: ['rcfShake', 'hw', 'rcfFaq'], check: ['电池充满了没有，插头有没有松、发热', '焊点和电源线有没有虚焊，轻轻拨一下试试'],
+    steps: () => [M('batt', '换一块满电的好电池试', '舵机和电机同时用电，旧电池会瞬间掉电压，接收机就重启了。'), M('cap', '在接收机上加一个电容', '专用的稳压电容插在空通道上，能顶住那一下掉压。电压要选对，插反会坏。'), M('bec', '看电调给舵机的供电够不够', '舵机太耗电、电调供电太小，也会这样。换省电的舵机，或者单独供电。')] },
+  { id: 'asym', g: 'e', t: '左右打角不同', d: '一边打得满，另一边差一截', src: ['dyFrame', 'rcfGyro'], check: ['舵机臂回中时是不是正的', '左右拉杆长度一样吗', '打满时有没有哪边先顶到车架或车壳'],
+    steps: () => [M('horn', '重装舵机臂', '通电回中，再把舵机臂装到最接近正中的齿上。'), M('epaLR', '左右行程分开设', '每边打到快碰到限位、还没碰到就停。左右数字不一样是正常的。'), M('epa', '陀螺仪限位跟着重设', '舵机行程改了，陀螺仪的左右限位也要重新存一次。')] },
+  { id: 'weak', g: 'e', t: '跑着跑着没劲', d: '突然变慢或停住，歇会儿又好', src: ['hw'], check: ['电调指示灯在闪什么颜色，对照说明书看是低压还是过热', '摸一下电机和电调，烫不烫手', '轮子和齿轮用手转，顺不顺'],
+    steps: () => [M('volt', '换满电电池，核对低压保护', '电压掉到设定值，电调会自己降功率保护电池。'), M('gear', '换小一齿的电机齿', '齿比太重电机会很烫。换小一齿，起步也更柔。'), M('mesh', '重新调齿轮间隙', '咬太紧会发烫、费电。放一张薄纸进去再锁紧，差不多正好。')] }
 ];
 let trial = store.get('trial', null);
 const setTrial = t => { trial = t; store.set('trial', t); };
-const stepWord = s => { const up = s.d > 0; return { frontCamber: up ? '前外倾往 0 靠' : '前外倾再负一点', rearCamber: up ? '后外倾往 0 靠' : '后外倾再负一点', caster: up ? '后倾加大' : '后倾减小', frontToe: up ? '前轮外八减少' : '前轮外八加多', rearToe: up ? '后轮内八加多' : '后轮内八减少', frontRide: up ? '车头升高' : '车头降低', rearRide: up ? '车尾升高' : '车尾降低', gyro: up ? '陀螺仪感度加一点' : '陀螺仪感度退一点', frontTrack: up ? '前轮距加宽' : '前轮距收窄' }[s.k] || TITLES[s.k]; };
+const stepWord = s => { if (!s.k) return s.title; const up = s.d > 0; return { frontCamber: up ? '前外倾往 0 靠' : '前外倾再负一点', rearCamber: up ? '后外倾往 0 靠' : '后外倾再负一点', caster: up ? '后倾加大' : '后倾减小', frontToe: up ? '前轮外八减少' : '前轮外八加多', rearToe: up ? '后轮内八加多' : '后轮内八减少', frontRide: up ? '车头升高' : '车头降低', rearRide: up ? '车尾升高' : '车尾降低', gyro: up ? '陀螺仪感度加一点' : '陀螺仪感度退一点', frontTrack: up ? '前轮距加宽' : '前轮距收窄' }[s.k] || TITLES[s.k]; };
+const stepKey = s => s.k ? s.k + Math.sign(s.d) : s.id;
 function nextStep(sym) {
   const done = new Set(trial.done || []);
-  return sym.steps().find(s => { if (done.has(s.k + Math.sign(s.d))) return false; if (isUnset(s.k)) return true; const c = CTL_BY[s.k], v = board[s.k] + s.d, f = REF[s.k]; return v >= c[2] && v <= c[3] && (f.lo == null || (s.d < 0 ? v >= f.lo - 2 : v <= f.hi + 2)); });
+  return sym.steps().find(s => { if (done.has(stepKey(s))) return false; if (!s.k || isUnset(s.k)) return true; const c = CTL_BY[s.k], v = board[s.k] + s.d, f = REF[s.k]; return v >= c[2] && v <= c[3] && (f.lo == null || (s.d < 0 ? v >= f.lo - 1 : v <= f.hi + 2)); });
 }
 function addLog(change, after, before = '', extra = {}) {
   const logs = store.get('toolLogs', []); const now = Date.now();
@@ -1058,32 +1080,33 @@ function trialPage() {
   const sym = trial && SYMPTOMS.find(x => x.id === trial.sym);
   const head = `${setupTabs(1)}<h1 class="sr-only">试车</h1>`;
   if (!sym) {
-    app.innerHTML = `${head}<section class="wrap trial"><p class="trial-lead">车哪里不对劲？</p><div class="sym-grid">${SYMPTOMS.map(x => `<button type="button" class="sym" data-sym="${x.id}"><b>${x.t}</b><span>${x.d}</span></button>`).join('')}</div>
-      <p class="trial-note">每次只改一项，跑两圈再说。每一步都会自动记下来，不行就改回去。</p></section>`;
+    app.innerHTML = `${head}<section class="wrap trial">${[['跑起来不对劲', ''], ['电设不对劲', 'e']].map(([h, g]) => `<h2 class="trial-lead">${h}</h2><div class="sym-grid">${SYMPTOMS.filter(x => (x.g || '') === g).map(x => `<button type="button" class="sym" data-sym="${x.id}"><b>${x.t}</b><span>${x.d}</span></button>`).join('')}</div>`).join('')}
+      <p class="trial-note">每次只改一项，跑两圈再说。每一步都会自动记下来，不行就改回去。</p>
+      <div class="e-order"><h2>新车第一次设电设，按这个顺序</h2><ol><li><b>电调</b><span>校准油门中位、最大油门、最大刹车。拖刹先调到最小。</span></li><li><b>舵机</b><span>通电回中再装舵机臂。左右行程分别打到快碰到、还没碰到。</span></li><li><b>陀螺仪</b><span>先对方向，再把左右限位设成和舵机一样。</span></li><li><b>感度</b><span>从 50% 开始，跑两圈再加减。</span></li></ol><p>动过前悬架、换过轮距，舵机和陀螺仪都要重设一遍。</p>${srcLinks(['dyFrame', 'rcfGyro', 'hw'])}</div></section>`;
     $$('[data-sym]').forEach(b => b.onclick = () => { setTrial({ sym: b.dataset.sym, done: [], cur: null, ok: false }); trialPage(); scrollTo({ top: 0, behavior: 'instant' }); });
     return;
   }
-  const cur = trial.cur, st = cur || nextStep(sym), from = cur ? cur.from : st && board[st.k], to = cur ? cur.to : st && mm1(board[st.k] + st.d), manual = st && (cur ? cur.manual : isUnset(st.k));
-  const unit = st && CTL_BY[st.k][5], amount = st && `${st.d > 0 ? '加' : '减'} ${Math.abs(st.d)}${unit === 'mm' ? ' mm' : unit}`;
+  const cur = trial.cur, st = cur || nextStep(sym), onCar = st && !st.k, from = cur ? cur.from : st && !onCar && board[st.k], to = cur ? cur.to : st && !onCar && mm1(board[st.k] + st.d), manual = st && (onCar || (cur ? cur.manual : isUnset(st.k)));
+  const unit = st && !onCar && CTL_BY[st.k][5], amount = st && !onCar && `${st.d > 0 ? '加' : '减'} ${Math.abs(st.d)}${unit === 'mm' ? ' mm' : unit}`;
   const n = (trial.done || []).length + (cur ? 0 : 1);
-  const change = st && (manual ? `<div class="ts-val one"><b>${amount}</b></div>` : `<div class="ts-val"><span>${fullVal(st.k, from)}</span>${I.arrow}<b>${fullVal(st.k, to)}</b></div>`);
+  const change = st && (onCar ? '' : manual ? `<div class="ts-val one"><b>${amount}</b></div>` : `<div class="ts-val"><span>${fullVal(st.k, from)}</span>${I.arrow}<b>${fullVal(st.k, to)}</b></div>`);
   const card = trial.ok ? `<div class="ts ok"><h2>好了就停在这里</h2><p>这组设定已经记下来了。换场地、换胎之后可能要重新试。</p><div class="ts-btns"><button class="btn primary" data-t="more">还想再调一步</button><button class="btn secondary" data-t="quit">收工</button></div></div>`
-    : cur ? `<div class="ts testing"><p class="ts-n">正在试</p><h2>${stepWord(st)}</h2>${change}<p>跑两圈，比刚才怎么样？</p><div class="ts-res"><button type="button" data-r="ok">好了</button><button type="button" data-r="same">没变化</button><button type="button" data-r="bad">更糟</button></div><button class="link-btn" type="button" data-t="cancel">还没改，退回上一步</button></div>`
-    : st ? `<div class="ts"><p class="ts-n">第 ${n} 个改法</p><h2>${stepWord(st)}</h2>${change}<p>${st.why}</p>${manual ? '<p class="ts-warn">调车表里还没填这项，按你车上的现值加减就行。</p>' : ''}<div class="ts-btns"><button class="btn primary" data-t="go">改好了，去试车</button><button class="btn secondary" data-t="skip">跳过</button></div></div>`
+    : cur ? `<div class="ts testing"><p class="ts-n">正在试</p><h2>${stepWord(st)}</h2>${change}${onCar ? `<p>${st.why}</p>` : ''}<p><b>跑两圈，比刚才怎么样？</b></p><div class="ts-res"><button type="button" data-r="ok">好了</button><button type="button" data-r="same">没变化</button><button type="button" data-r="bad">更糟</button></div><button class="link-btn" type="button" data-t="cancel">还没改，退回上一步</button></div>`
+    : st ? `<div class="ts"><p class="ts-n">第 ${n} 个改法</p><h2>${stepWord(st)}</h2>${change}<p>${st.why}</p>${onCar && cur ? '' : manual && !onCar ? '<p class="ts-warn">调车表里还没填这项，按你车上的现值加减就行。</p>' : ''}<div class="ts-btns"><button class="btn primary" data-t="go">改好了，去试车</button><button class="btn secondary" data-t="skip">跳过</button></div></div>`
     : `<div class="ts"><h2>${sym.steps().length || (trial.done || []).length ? '能试的都试过了' : '这个不用调角度，先对左右'}</h2><p>${sym.steps().length || (trial.done || []).length ? '多半不是角度的问题。回头再查一遍上面几样，尤其是轮胎和陀螺仪。' : '左右不一样，调别的都没用。把上面几样量一遍，一般就好了。'}</p><div class="ts-btns"><button class="btn secondary" data-t="quit">换个症状</button></div></div>`;
   app.innerHTML = `${head}<section class="wrap trial"><div class="trial-top"><div><h2>${sym.t}</h2><p>${sym.d}</p></div><button class="btn small secondary" data-t="quit" type="button">换一个</button></div>
-    ${noAngles() && sym.steps().length ? `<div class="start-card"><div><b>调车表还没填角度</b><span>先填你车上现在的数，或者套用起步值，给出的改法才准。</span></div><a class="btn small primary" href="#/setup">去填</a></div>` : ''}
-    <div class="trial-cols"><div class="tc"><h3>先查，不用动角度</h3><ul>${sym.check.map((c, i) => `<li><label><input type="checkbox" data-ck="${i}"${(trial.ck || []).includes(i) ? ' checked' : ''}><i></i><span>${c}</span></label></li>`).join('')}</ul></div>${card}</div>
-    <details class="fine"><summary>依据</summary><p>改法是方向，不是定量。1/24 的公开资料少，部分参考 1/10。领先轮的角度是按外倾、后倾和打角算的，没算主销内倾和车身侧倾。</p>${srcLinks(sym.src)}</details></section>`;
+    ${noAngles() && !sym.g && sym.steps().some(x => ANGLES.includes(x.k)) ? `<div class="start-card"><div><b>调车表还没填角度</b><span>先填你车上现在的数，或者套用起步值，给出的改法才准。</span></div><a class="btn small primary" href="#/setup">去填</a></div>` : ''}
+    <div class="trial-cols"><div class="tc"><h3>先查这几样</h3><ul>${sym.check.map((c, i) => `<li><label><input type="checkbox" data-ck="${i}"${(trial.ck || []).includes(i) ? ' checked' : ''}><i></i><span>${c}</span></label></li>`).join('')}</ul></div>${card}</div>
+    <details class="fine"><summary>依据</summary><p>改法是方向，不是定量。来自国内车友的帖子和视频、电调说明书，个别参考 1/10。领先轮的角度是按外倾、后倾和打角算的，没算主销内倾和车身侧倾。</p>${srcLinks(sym.src)}</details></section>`;
   $$('[data-ck]').forEach(x => x.onchange = () => { const i = +x.dataset.ck, a = new Set(trial.ck || []); x.checked ? a.add(i) : a.delete(i); setTrial({ ...trial, ck: [...a] }); });
-  const line = s => manual ? `${stepWord(s)}（${amount}）` : `${TITLES[s.k]} ${fullVal(s.k, from)} → ${fullVal(s.k, to)}`;
+  const line = s => onCar ? s.title : manual ? `${stepWord(s)}（${amount}）` : `${TITLES[s.k]} ${fullVal(s.k, from)} → ${fullVal(s.k, to)}`;
   const put = (k, v) => { if (!manual) { board[k] = v; if (CTL_BY[k][6] === 'size') store.set('mineSet', true); saveBoard(); } };
   $$('[data-t]').forEach(b => b.onclick = () => {
     const a = b.dataset.t;
     if (a === 'quit') setTrial(null);
     if (a === 'more') setTrial({ ...trial, ok: false });
-    if (a === 'skip') setTrial({ ...trial, done: [...trial.done, st.k + Math.sign(st.d)] });
-    if (a === 'go') { put(st.k, to); setTrial({ ...trial, cur: { k: st.k, d: st.d, from, to, manual } }); }
+    if (a === 'skip') setTrial({ ...trial, done: [...trial.done, stepKey(st)] });
+    if (a === 'go') { put(st.k, to); setTrial({ ...trial, cur: { k: st.k, d: st.d, id: st.id, title: st.title, why: st.why, from, to, manual } }); }
     if (a === 'cancel') { put(st.k, from); setTrial({ ...trial, cur: null }); }
     trialPage(); $('.ts')?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
   });
@@ -1091,8 +1114,8 @@ function trialPage() {
     const res = b.dataset.r;
     addLog(line(st), { ok: '好了', same: '没变化', bad: '更糟' }[res], sym.t, { res });
     if (res !== 'ok') put(st.k, from);
-    setTrial({ ...trial, cur: null, ok: res === 'ok', done: [...trial.done, st.k + Math.sign(st.d)] });
-    toast(res === 'ok' ? '记下了' : manual ? '记下了，记得在车上改回去' : `记下了，${TITLES[st.k]}已改回 ${fullVal(st.k, from)}，车上也要改回去`);
+    setTrial({ ...trial, cur: null, ok: res === 'ok', done: [...trial.done, stepKey(st)] });
+    toast(res === 'ok' ? '记下了' : onCar ? '记下了，试下一个' : manual ? '记下了，记得在车上改回去' : `记下了，${TITLES[st.k]}已改回 ${fullVal(st.k, from)}，车上也要改回去`);
     trialPage();
   });
 }
@@ -1914,7 +1937,7 @@ function renderTools() {
     <div class="corner-pad"><div class="car-outline"></div>${[['lf', '左前'], ['rf', '右前'], ['lr', '左后'], ['rr', '右后']].map(([k, l]) => `<div class="corner c-${k}">${tField('corner', k, l, 'g')}</div>`).join('')}</div>
     <div class="result" id="cornerRes"></div><p class="muted small-note">不同车型和玩法没有统一的最佳配重。这些数字用来比较你自己的两次调整，不判断「合格」。</p></div>`;
   if (toolTab === 'guide') body.innerHTML = `<div class="tool-grid">
-    <div class="form-card"><h3>按这个顺序调</h3><ol class="guide-list"><li>先看轮胎：四个干净、左右同款，再量别的。</li><li>装好电池，放在平整水平的面上，先定<b>车高</b>。</li><li>再定<b>轮距</b>，左右一样。</li><li>然后<b>外倾</b>，再<b>后倾</b>，最后<b>前束</b>。改过外倾或后倾，前束都要重新核对。</li><li>机械的都定好了，再调<b>陀螺仪</b>。</li></ol></div>
+    <div class="form-card"><h3>按这个顺序调</h3><ol class="guide-list"><li>先看轮胎：四个干净、左右同款，再量别的。</li><li>装好电池，放在平整水平的面上，先定<b>车高</b>。</li><li>再定<b>轮距</b>，左右一样。</li><li>然后<b>外倾</b>，再<b>后倾</b>，最后<b>前束</b>。改过外倾或后倾，前束都要重新核对。</li><li>机械的都定好了，再设电调、舵机，最后<b>陀螺仪</b>。</li></ol></div>
     <div class="form-card"><h3>量的时候注意</h3><ol class="guide-list"><li>车轮回中，检查前束和左右对称；从小打角、中段到满舵，分别看两轮实际朝向。</li><li>改过前束、连杆孔位或定位后，重新核对转向和机械干涉。不要把所有车型的垫片调整方向当成相同。</li><li>每次只改一项，在同一路面、同款轮胎上试车，记录前后差别。</li></ol></div>
     <div class="form-card"><h3>工具怎么配合</h3><ul class="guide-list"><li><b>平板</b>：实尺网格、俯视轮框、轮角刻度和对照记录。</li><li><b>卡尺 / 调车尺</b>：轮距、连杆长度及前后间距。</li><li><b>外倾尺 / 数字角度仪</b>：Camber；观察打角和压缩行程中的实测变化。</li><li><b>专用夹具或主销几何资料</b>：Caster。平放的屏幕测不出它。</li><li><b>车高尺 / 下垂尺</b>：车高和 Droop。<b>四角秤</b>：实际重量分布。</li></ul><p class="muted small-note">资料里的工具多是 1/10、1/8 尺寸，不能直接当成适合小比例车。先核对轮轴、量程和尺寸。</p></div>
     <div class="form-card span-all"><h3>来源与进一步阅读</h3><p class="muted">厂家资料与玩家经验分开参考；不提供「一套适合所有车」的漂移数值。</p><div class="source-list">${TOOL_SOURCES.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} <span>↗</span></a>`).join('')}</div></div></div>`;
