@@ -48,6 +48,7 @@ function inferModel(name) { for (const [m, re] of MODEL_RULES_ORDERED) if (new R
 
 /* ---------- icons ---------- */
 const I = {
+  undo: '<svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)"/></svg>',
   bookmark: '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
   arrow: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
@@ -350,7 +351,7 @@ function home() {
     : `<section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>在售与代工</h2><p>车友挂在闲鱼上的壳和代工作品。</p></div></div>
       <a class="sale-cta" href="#/sale"><span class="pill sale-pill">在售</span><div><b>有壳想出，或者接代工？挂到这里。</b><span>投稿时打开「挂到闲鱼」贴上闲鱼链接，或在自己车壳的详情页点「挂到闲鱼」。</span></div><i>${I.arrow}</i></a></div></section>`}
   <section class="wrap"><div class="cta-band reveal">
-    <div><h2>平板放桌上，<br>就是调车台</h2><p>拿尺子校准一次，屏幕按真实毫米画出车轮和车壳轮眉。前束、外倾差多少，摆上去对着看就知道。</p><div class="cta-btns"><a class="btn primary" href="#/setup">打开调车板</a><a class="btn ghost" href="#/tools">调车工具与记录</a></div></div>
+    <div><h2>平板放桌上，<br>就是调车台</h2><p>拿尺子校准一次，屏幕按真实毫米画出车轮和车壳轮眉。前束、外倾差多少，摆上去对着看就知道。</p><div class="cta-btns"><a class="btn primary" href="#/setup">打开调车板</a><a class="btn ghost" href="#/setup?tab=trial">车不好开？找原因</a></div></div>
     ${miniBoard()}
   </div></section>`;
   bindFinder(); bindShelves(); parallax(); heroFx();
@@ -523,7 +524,7 @@ function overlaySvg(list) {
 }
 
 /* ---------- setup board ---------- */
-const DEFAULT_BOARD = { wheelbase: 98, frontTrack: 76, rearTrack: 78, frontToe: 0, rearToe: 0, frontCamber: 0, rearCamber: 0, caster: 0 };
+const DEFAULT_BOARD = { wheelbase: 98, frontTrack: 76, rearTrack: 78, frontToe: 0, rearToe: 0, frontCamber: 0, rearCamber: 0, caster: 0, frontRide: 0, rearRide: 0, gyro: 0, steer: 60 };
 // Tyre outline defaults per scale — starting points only; the user should type their own tyre's size.
 const SCALES = { '1/24': { d: 30, w: 10 }, '1/28': { d: 24, w: 8 } };
 let rig = Object.assign({ scale: '1/24', tireD: 30, tireW: 10, shellOn: true }, store.get('rig', {}));
@@ -537,29 +538,63 @@ const screenKey = () => [screen.width, screen.height, devicePixelRatio].join('x'
 const CTL = [
   ['wheelbase', '轴距', 50, 300, 0.5, 'mm', 'size', '轴距', 'Wheelbase'], ['frontTrack', '前轮距', 30, 250, 0.5, 'mm', 'size', '前轮距', 'Front track'], ['rearTrack', '后轮距', 30, 250, 0.5, 'mm', 'size', '后轮距', 'Rear track'],
   ['frontToe', '前束（前）', -5, 5, 0.5, '°', 'front', '前束', 'Toe'], ['frontCamber', '外倾（前）', -20, 20, 0.5, '°', 'front', '外倾', 'Camber'], ['caster', '主销后倾', 0, 25, 0.5, '°', 'front', '后倾', 'Caster'],
-  ['rearToe', '前束（后）', -10, 10, 0.5, '°', 'rear', '后束', 'Toe'], ['rearCamber', '外倾（后）', -20, 20, 0.5, '°', 'rear', '外倾', 'Camber']
+  ['rearToe', '前束（后）', -10, 10, 0.5, '°', 'rear', '后束', 'Toe'], ['rearCamber', '外倾（后）', -20, 20, 0.5, '°', 'rear', '外倾', 'Camber'],
+  ['frontRide', '前车高', 0, 15, 0.5, 'mm', 'ride', '前车高', 'Front ride height'], ['rearRide', '后车高', 0, 15, 0.5, 'mm', 'ride', '后车高', 'Rear ride height'], ['gyro', '陀螺仪感度', 0, 100, 5, '%', 'ride', '陀螺仪', 'Gyro gain']
 ];
 const CTL_BY = Object.fromEntries(CTL.map(c => [c[0], c]));
-const TITLES = { wheelbase: '轴距', frontTrack: '前轮距', rearTrack: '后轮距', frontToe: '前束', frontCamber: '前轮外倾', caster: '主销后倾', rearToe: '后束', rearCamber: '后轮外倾' };
-const GROUPS = [['size', '尺寸'], ['front', '前轮'], ['rear', '后轮']];
+const TITLES = { wheelbase: '轴距', frontTrack: '前轮距', rearTrack: '后轮距', frontToe: '前束', frontCamber: '前轮外倾', caster: '主销后倾', rearToe: '后束', rearCamber: '后轮外倾', frontRide: '前车高', rearRide: '后车高', gyro: '陀螺仪感度' };
+const GROUPS = [['size', '尺寸'], ['front', '前轮'], ['rear', '后轮'], ['ride', '其他']];
+/* Reference ranges and what each direction does. Starting points only; sources are listed on the page. */
+const REF = {
+  wheelbase: { note: '常见可调范围：HPI D24 是 95 到 110，BMR-X Pro 是 99.5 到 117。' },
+  frontTrack: { note: '前轮距比后轮距略宽一点，甩起来更柔和。左右要一样。' },
+  rearTrack: { note: '比前轮距略窄一点。左右要一样。' },
+  frontCamber: { lo: -7, hi: -5, start: -6, less: '更负：大角度时前轮不容易翻到外侧边。太负会丢转向抓地，有的车架过了 −7° 会卡。', more: '往 0 靠：停着更平，打满方向时容易压外侧边。', tip: '左右一定要一样，不然会跑偏。' },
+  rearCamber: { lo: -3, hi: -2, start: -2.5, less: '更负：不少蚊车车友用它减甩。', more: '往 0 靠：尾巴更容易甩开。', tip: '这项各家说法不一，以你试车为准。' },
+  caster: { lo: 6, hi: 10, start: 8, less: '减小：转向更灵，回正弱。', more: '加大：更稳、回正强，转向变钝。', tip: '改完要重新核对前束。有的 1/24 车架不能调后倾。' },
+  frontToe: { lo: -1, hi: 0, start: -0.5, less: '外八：入弯更快，带一点更稳。太多直线会发飘。', more: '内八：漂移一般不用，打方向时别让前轮变成内八。', tip: '数值是单侧的。' },
+  rearToe: { lo: 1, hi: 3, start: 1.5, less: '减小：车尾更容易转起来。', more: '内八加大：尾巴更稳，转得慢。', tip: '数值是单侧的。' },
+  frontRide: { note: '1/24 没有统一数值。先保证前轮下摆臂离地至少 3 mm，底盘不刮地。装好电池和车壳再量。' },
+  rearRide: { note: '1/24 没有统一数值。1/10 常见做法是后面比前面高 1 mm 左右。' },
+  gyro: { note: '每次加一小步，加到方向开始抖，再退一点。这里记下你遥控器上的数。' } };
+const ANGLES = ['frontCamber', 'caster', 'frontToe', 'rearCamber', 'rearToe'];
+const isUnset = (k, v = board[k]) => CTL_BY[k][6] === 'ride' && !v;
+const offRef = k => { const f = REF[k]; return !!f && f.lo != null && (board[k] < f.lo || board[k] > f.hi); };
+const noAngles = () => ANGLES.every(k => !board[k]);
+function flatCaster(camber) { let best = 0, e = 1e9; for (let t = 0; t <= 15; t += .5) { const a = Math.abs(camberAt(camber, t, board.steer)); if (a < e - 1e-9) { e = a; best = t; } } return best; }
+/* Camber of a front wheel once it is steered. Pure geometry: the wheel turns about a kingpin leaned back by the
+   caster angle. steer > 0 = the leading wheel in a drift, steer < 0 = the trailing one. Kingpin inclination and body roll are left out. */
+function camberAt(camber, caster, steer) {
+  const q = Math.PI / 180, g = camber * q, t = caster * q, d = steer * q;
+  const z = -Math.sin(g) * Math.cos(d) - Math.sin(t) * Math.cos(g) * Math.sin(d) - Math.cos(t) ** 2 * Math.sin(g) * (1 - Math.cos(d));
+  return mm1(-Math.asin(Math.max(-1, Math.min(1, z))) / q);
+}
+const leadCamber = (b = board) => camberAt(b.frontCamber, b.caster, b.steer);
+// static camber that would leave the leading wheel flat with the present caster and steering angle
+function flatCamber(b = board) { let best = 0, e = 1e9; for (let c = -15; c <= 0; c += .5) { const a = Math.abs(camberAt(c, b.caster, b.steer)); if (a < e - 1e-9) { e = a; best = c; } } return best; }
+
 const QUICK = {
   frontToe: [[-1, '外八 1°'], [0, '平行'], [1, '内八 1°']], rearToe: [[0, '平行'], [2, '内八 2°'], [3, '内八 3°']],
   frontCamber: [[0, '0°'], [-3, '−3°'], [-5, '−5°']], rearCamber: [[0, '0°'], [-2, '−2°'], [-3, '−3°']], caster: [[0, '0°'], [6, '6°'], [8, '8°'], [10, '10°']]
 };
 let focusK = CTL_BY[store.get('focusK')] ? store.get('focusK') : 'wheelbase';
-const hintOf = (k, v) => (k === 'frontToe' || k === 'rearToe') ? (v > 0 ? '内八' : v < 0 ? '外八' : '平行') : (k === 'frontCamber' || k === 'rearCamber') ? (v < 0 ? '负' : v > 0 ? '正' : '') : '';
-const fmtVal = (k, v) => `${v > 0 && CTL_BY[k][5] === '°' && k !== 'caster' ? '+' : ''}${v}`;
+const hintOf = (k, v) => isUnset(k, v) ? '' : (k === 'frontToe' || k === 'rearToe') ? (v > 0 ? '内八' : v < 0 ? '外八' : '平行') : (k === 'frontCamber' || k === 'rearCamber') ? (v < 0 ? '负' : v > 0 ? '正' : '') : '';
+const fmtVal = (k, v) => isUnset(k, v) ? '未填' : `${v > 0 && CTL_BY[k][5] === '°' && k !== 'caster' ? '+' : ''}${v}`;
+const fullVal = (k, v) => fmtVal(k, v) + (isUnset(k, v) ? '' : CTL_BY[k][5] === 'mm' ? ' mm' : CTL_BY[k][5]);
 function valHtml(k) {
   const v = board[k], u = CTL_BY[k][5], hint = hintOf(k, v);
-  return `${fmtVal(k, v)}${u === '°' ? '°' : `<small>${u}</small>`}${hint ? `<em>${hint}</em>` : ''}`;
+  return `${fmtVal(k, v)}${isUnset(k, v) ? '' : u === '°' ? '°' : `<small>${u}</small>`}${hint ? `<em>${hint}</em>` : ''}`;
 }
 const isCal = () => !!(cal && cal.key === screenKey());
+const SETUP_TABS = [['#/setup', '调车'], ['#/setup?tab=trial', '试车'], ['#/setup?tab=log', '记录'], ['#/tools', '工具']];
+const setupTabs = i => `<nav class="wrap lib-tabs" aria-label="调车板分栏">${SETUP_TABS.map(([h, l], j) => `<a href="${h}"${i === j ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 function setup() {
   const q = parseQuery();
+  if (q.tab === 'trial') return trialPage();
+  if (q.tab === 'log') return logPage();
   if (q.car && BY_ID.has(q.car)) loadCarToBoard(BY_ID.get(q.car), false);
-  app.innerHTML = `
-  <section class="wrap bench-head page-enter"><div><h1>电子调车板</h1><p>点画板上的线或轮子就能调。校准后是 1:1 真实毫米。</p></div>
-    <a class="btn secondary" href="#/tools">调车工具与记录 ${I.arrow}</a></section>
+  rig.shellOn = true;
+  app.innerHTML = `${setupTabs(0)}<h1 class="sr-only">电子调车板</h1>
   <section class="wrap bench tbench">
     <div class="tuner">
       <div class="g-bar" id="gBar"></div>
@@ -567,13 +602,16 @@ function setup() {
         `<button class="t-cell" data-k="${c[0]}" aria-pressed="false"><span>${c[7]}</span><b id="v-${c[0]}">${valHtml(c[0])}</b></button>`).join('')}</div></div>`).join('')}</div>
       <div class="t-dial" id="tDial">
         <div class="t-dial-head"><div class="t-title"><b id="tName"></b><small id="tEn"></small></div>
-          <button class="t-big" id="tBig" type="button" title="点一下直接输入数值"></button></div>
+          <button class="t-undo" id="undoBtn" type="button" hidden>${I.undo}撤销</button><button class="t-big" id="tBig" type="button" title="点一下直接输入数值"></button></div>
         <div class="t-ruler-row"><button class="t-step" data-d="-1" type="button" aria-label="减少">−</button>
           <div class="t-ruler" id="tRuler" role="slider" tabindex="0"><canvas></canvas><i class="t-needle"></i></div>
           <button class="t-step" data-d="1" type="button" aria-label="增加">+</button></div>
         <div class="t-quick" id="tQuick"></div>
+        <div class="t-why" id="tWhy"></div>
       </div>
-      <div class="pick-car" id="pickCar" role="button" tabindex="0">${boardCarHtml()}</div>
+      <div class="contact" id="contact" hidden></div>
+      <div class="start-card" id="startCard" hidden><div><b>还没填角度</b><span>先套一组后驱漂移的起步值，再按自己的车改。</span></div><button class="btn small primary" id="applyBase" type="button">套用起步值</button></div>
+      <div class="shell-box" id="shellBox"></div>
       <details class="t-more"><summary><span>比例与轮胎</span><b id="rigSum"></b></summary>
         <div class="t-more-body">
           <div class="bsheet-cell"><span>比例</span><div class="seg" id="scaleSeg"><i></i>${Object.keys(SCALES).map(k => `<button data-scale="${k}">${k}</button>`).join('')}</div></div>
@@ -586,23 +624,24 @@ function setup() {
       <div class="board-bar"><button class="status" id="boardStatus" type="button"><i></i>未校准</button><span style="display:flex;gap:8px"><button class="btn small secondary" id="calBtn">${I.ruler} 校准</button><button class="fs-btn" id="fsBtn" type="button">${I.expand}<span>全屏</span></button></span></div>
     </div></div>
   </section>
-  <section class="wrap tune" id="tune">
-    <div class="section-head"><div><h2>后驱漂移调校</h2><p>车友经验整理的起步数值和常见问题。每次只改一项，试完车记下来。</p></div></div>
-    <div class="seg tune-seg" id="tuneSeg"><i></i><button data-t="base">起步设定</button><button data-t="fix">症状诊断</button><button data-t="fit">车壳适配</button></div>
-    <div id="tuneBody"></div>
-  </section>`;
+  <section class="wrap"><a class="trial-link" href="#/setup?tab=trial"><div><b>车不好开？</b><span>推头、过甩、方向抖，一步一步找原因。</span></div>${I.arrow}</a>
+    <details class="fine"><summary>数值依据</summary><p>绿色范围是起点，不是答案。1/24 的公开资料很少，外倾、束角和轮距主要参考 HPI D24 的实测建议和 RCFans 车友帖，后倾和后束参考 1/10 资料。路面、轮胎、车架不同，结果会差很多。</p>${srcLinks(['d24', 'rcfTune', 'rcfJ2', 'marcus', 'ae', 'bmr'])}</details></section>`;
   $('#tGrid').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { closePop(); selectParam(b.dataset.k, true); } };
   $('#resetBoard').onclick = () => { store.set('mineSet', false); board = { ...DEFAULT_BOARD }; boardCar = null; saveBoard(); syncTuner(); toast('已恢复默认'); };
-  $('#pickCar').onclick = () => openSpot('pick');
+  $('#undoBtn').onclick = undoBoard;
+  $('#applyBase').onclick = () => { ANGLES.forEach(k => { board[k] = REF[k].start; }); saveBoard(); tuner.pos = board[focusK]; syncTuner(); toast('已套用起步值，不合适可以撤销'); };
+  $('#contact').addEventListener('input', e => { if (e.target.id === 'steerIn') { board.steer = +e.target.value; saveBoard(); paintContact(true); } });
+  $('#contact').addEventListener('click', e => { const b = e.target.closest('[data-flat]'); if (b) { board.frontCamber = +b.dataset.flat; if (b.dataset.ca) board.caster = +b.dataset.ca; saveBoard(); tuner.pos = board[focusK]; syncTuner(); } });
+  $('#shellBox').onclick = e => { const b = e.target.closest('[data-sb]')?.dataset.sb; if (b === 'pick') openSpot('pick'); if (b === 'clear') { boardCar = null; saveBoard(); syncTuner(); } if (b === 'copy') { applyShellToChassis(BY_ID.get(boardCar)); tuner.pos = board[focusK]; syncTuner(); toast('底盘尺寸已设成车壳尺寸，可以撤销'); } };
+  renderShellBox();
   $('#calBtn').onclick = calibrate;
   $('#boardStatus').onclick = () => { if (!isCal()) calibrate(); };
   renderGarageBar();
   bindTuner();
   bindBoardTap();
   bindRig();
-  renderTune();
   $('#fsBtn').onclick = toggleBoardFull;
-  shownBoard = null;
+  shownBoard = null; syncUndo();
   drawBoard();
   if (!isCal() && !sessionStorage.getItem('dou.calWarned')) setTimeout(calWarn, 450);
 }
@@ -642,7 +681,7 @@ function syncPop() {
   const pop = $('#bpop'); if (!pop || pop.hidden) return;
   if (pop.dataset.k !== focusK) { closePop(); return; }
   const k = focusK, c = CTL_BY[k], v = board[k], hint = hintOf(k, v);
-  const quick = (QUICK[k] || [[DEFAULT_BOARD[k], '默认']]).slice(0, 3);
+  const quick = REF[k]?.start != null ? [[REF[k].start, '起步值'], ...(QUICK[k] || []).filter(x => x[0] !== REF[k].start)].slice(0, 3) : [[DEFAULT_BOARD[k], '默认']];
   const sc = boardCar && BY_ID.get(boardCar), sv = sc && c[5] === 'mm' ? { wheelbase: sc.wb, frontTrack: sc.ft, rearTrack: sc.rt }[k] : null;
   if (sv) quick.unshift([sv, '对齐车壳']);
   const fresh = !pop.firstChild;
@@ -662,7 +701,7 @@ function syncPop() {
     $('.bp-val', pop).onclick = () => $('#tBig').click();
     $('.bp-quick', pop).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; setVal(focusK, +b.dataset.v); tuner.pos = board[focusK]; drawRuler(); };
   }
-  $('.bp-val', pop).innerHTML = `${fmtVal(k, v)}${c[5] === '°' ? '°' : `<small>${c[5]}</small>`}${hint ? `<em>${hint}</em>` : ''}`;
+  $('.bp-val', pop).innerHTML = `${fmtVal(k, v)}${isUnset(k, v) ? '' : c[5] === '°' ? '°' : `<small>${c[5]}</small>`}${hint ? `<em>${hint}</em>` : ''}`;
   $('.bp-quick', pop).innerHTML = quick.map(([qv, l]) => `<button class="t-chip${qv === v ? ' on' : ''}" data-v="${qv}" type="button">${l}</button>`).join('');
 }
 function calWarn() {
@@ -673,7 +712,7 @@ function calWarn() {
     <div class="cw-ico">${I.ruler}</div>
     <h3 id="cwT">先校准一下屏幕</h3>
     <p>这块屏幕还没校准，画板上的车轮只是示意，大小和真车对不上，拿车壳来比会看错。</p>
-    <p class="cw-sub">准备一把尺子，拖两下滑块就好，大概 1 分钟。每台设备只需要校准一次。</p>
+    <p class="cw-sub">拿一张银行卡贴在屏幕上，拖一下滑块就好。每台设备只需要校准一次。</p>
     <div class="cw-btns"><button class="btn primary" id="cwGo">${I.ruler} 现在校准</button><button class="btn ghost" id="cwLater">先随便看看</button></div></div>`;
   document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('in'));
   const close = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 300); };
@@ -700,7 +739,7 @@ function setVal(k, v, quiet) {
   const c = CTL_BY[k]; if (!c) return false;
   v = Math.round(Math.max(c[2], Math.min(c[3], v)) * 10) / 10;
   if (v === board[k]) return true;
-  board[k] = v; if (c[5] === 'mm') store.set('mineSet', true); saveBoard();
+  board[k] = v; if (c[6] === 'size') store.set('mineSet', true); saveBoard();
   if (!quiet && k === focusK && !tuner.drag) tuner.pos = v;
   syncTuner();
   return true;
@@ -710,15 +749,40 @@ function syncTuner() {
   if (!$('#tDial')) return;
   CTL.forEach(([k]) => { const o = $('#v-' + k); if (o) o.innerHTML = valHtml(k); });
   const k = focusK, c = CTL_BY[k], v = board[k], hint = hintOf(k, v);
-  $('#tBig').innerHTML = `${fmtVal(k, v)}${c[5] === '°' ? '°' : `<small>${c[5]}</small>`}${hint ? `<em>${hint}</em>` : ''}`;
+  $('#tBig').innerHTML = `${fmtVal(k, v)}${isUnset(k, v) ? '' : c[5] === '°' ? '°' : `<small>${c[5]}</small>`}${hint ? `<em>${hint}</em>` : ''}`;
   $('#tRuler').setAttribute('aria-valuenow', v); $('#tRuler').setAttribute('aria-valuetext', fmtVal(k, v) + c[5]);
   const sc = boardCar && BY_ID.get(boardCar);
-  let quick = QUICK[k] ? QUICK[k].slice() : [[DEFAULT_BOARD[k], '默认 ' + DEFAULT_BOARD[k]]];
-  if (sc && c[5] === 'mm') { const sv = { wheelbase: sc.wb, frontTrack: sc.ft, rearTrack: sc.rt }[k]; if (sv) quick.unshift([sv, '对齐车壳 ' + sv]); }
+  let quick = QUICK[k] ? QUICK[k].slice() : c[6] === 'ride' ? [] : [[DEFAULT_BOARD[k], '默认 ' + DEFAULT_BOARD[k]]];
+  const ref = REF[k]; if (ref?.start != null) quick = [[ref.start, '起步 ' + fullVal(k, ref.start)], ...quick.filter(x => x[0] !== ref.start)];
+  if (sc && c[6] === 'size') { const sv = { wheelbase: sc.wb, frontTrack: sc.ft, rearTrack: sc.rt }[k]; if (sv) quick.unshift([sv, '对齐车壳 ' + sv]); }
   $('#tQuick').innerHTML = quick.map(([qv, l]) => `<button class="t-chip${qv === v ? ' on' : ''}" data-v="${qv}" type="button">${l}</button>`).join('')
-    + (c[5] === 'mm' && k !== 'wheelbase' ? `<button class="t-chip ghost" data-sync type="button">${k === 'frontTrack' ? '后轮距跟它一样' : '前轮距跟它一样'}</button>` : '');
-  syncPop();
+    + (c[6] === 'size' && k !== 'wheelbase' ? `<button class="t-chip ghost" data-sync type="button">${k === 'frontTrack' ? '后轮距跟它一样' : '前轮距跟它一样'}</button>` : '');
+  $('#tWhy').innerHTML = !ref ? '' : ref.note ? `<p>${ref.note}</p>` : `<p class="t-range${offRef(k) ? ' off' : ''}"><i></i>参考范围 ${fmtVal(k, ref.lo)}° 到 ${fmtVal(k, ref.hi)}°${offRef(k) ? '，你现在在范围外' : ''}</p><p><b>←</b> ${ref.less}</p><p><b>→</b> ${ref.more}</p><p class="t-tip">${ref.tip}</p>`;
+  $$('#tGrid .t-cell').forEach(b => b.classList.toggle('off', offRef(b.dataset.k)));
+  $('#startCard').hidden = !noAngles();
+  paintContact(); syncPop();
   drawRuler();
+}
+/* front tyres at full steering: the picture that camber and caster are really tuned for */
+function contactHtml() {
+  const L = leadCamber(), T = camberAt(board.frontCamber, board.caster, -board.steer);
+  const tyre = (a, x, side, col) => { const e = a * side, up = Math.sign(e || 1); return `<g transform="translate(${x} 66)"><g transform="rotate(${e} ${up > 0 ? 9 : -9} 0)"><rect x="-9" y="-50" width="18" height="50" rx="3" fill="#1c1f1e" stroke="#f5f5f7" stroke-width="1.6"/><path d="M-5 -44v38M0 -44v38M5 -44v38" stroke="rgba(255,255,255,.16)"/><path d="${Math.abs(a) <= 2 ? 'M-9 0H9' : up > 0 ? 'M3 0H9' : 'M-9 0H-3'}" stroke="${col}" stroke-width="4.5"/></g></g>`; };
+  const flat = Math.abs(L) <= 2, col = flat ? '#00ff66' : '#ffc66d', fc = flatCamber();
+  return { L, T, flat, fc, svg: `<svg viewBox="0 0 240 76" role="img" aria-label="前轮着地示意"><path d="M14 67H226" stroke="rgba(255,255,255,.35)"/>${tyre(L, 66, 1, col)}${tyre(T, 174, -1, '#8e8e93')}</svg>`,
+    say: flat ? '领先轮基本放平，着地最好。' : L > 0 ? '领先轮翻到外侧边了。外倾再负一点，或者后倾减一点。' : '领先轮压在内侧边。外倾往 0 靠一点，或者后倾加一点。' };
+}
+function paintContact(keep) {
+  const box = $('#contact'); if (!box) return;
+  box.hidden = !['frontCamber', 'caster'].includes(focusK); if (box.hidden) return;
+  const c = contactHtml();
+  if (!keep || !$('#steerIn', box)) box.innerHTML = `<div class="ct-head"><b>方向打满时，前轮怎么着地</b></div><div class="ct-fig"></div><div class="ct-nums"><p><span>领先轮</span><b id="ctL"></b></p><p><span>拖后轮</span><b id="ctT"></b></p></div><p class="ct-say" id="ctSay"></p>
+    <label class="ct-steer"><span>打角 <b id="ctD"></b></span><input type="range" id="steerIn" min="20" max="70" step="1" value="${board.steer}"></label><div id="ctBtn"></div>
+    <p class="ct-note">按外倾、后倾和打角算的几何角度，没算主销内倾和车身侧倾，看趋势用。拖后轮越打越负是正常的。</p>`;
+  $('.ct-fig', box).innerHTML = c.svg; $('#ctL', box).textContent = (c.L > 0 ? '+' : '') + c.L + '°'; $('#ctL', box).className = c.flat ? 'ok' : 'near'; $('#ctT', box).textContent = (c.T > 0 ? '+' : '') + c.T + '°';
+  $('#ctSay', box).textContent = c.say; $('#ctD', box).textContent = board.steer + '°';
+  // stay within −7°: past that some 1/24 front ends bind, so trade caster instead
+  let btn = ''; if (!c.flat) { if (c.fc >= -7) btn = `<button class="t-chip" type="button" data-flat="${c.fc}">把前外倾设成 ${c.fc}°，领先轮最平</button>`; else { const ca = flatCaster(-7); btn = `<button class="t-chip" type="button" data-flat="-7" data-ca="${ca}">前外倾 −7°，后倾 ${ca}°，领先轮最平</button>`; } }
+  $('#ctBtn', box).innerHTML = btn;
 }
 function drawRuler() {
   const box = $('#tRuler'); if (!box) return;
@@ -726,7 +790,9 @@ function drawRuler() {
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
   const c = CTL_BY[focusK], [, , min, max, step, u] = c, px = 10, pos = tuner.pos, mid = w / 2;
-  const every = u === 'mm' ? 10 : 4;
+  const every = c[6] === 'size' ? 10 : 4;
+  const rf = REF[focusK];
+  if (rf?.lo != null) { const a = mid + (rf.lo - pos) / step * px, b = mid + (rf.hi - pos) / step * px; ctx.fillStyle = 'rgba(0,255,102,.2)'; ctx.fillRect(a, h - 26, b - a, 20); }
   const first = Math.ceil((pos - mid / px * step) / step) * step;
   ctx.font = '500 11px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center';
   for (let v = first; v <= pos + mid / px * step + step; v = Math.round((v + step) * 10) / 10) {
@@ -838,10 +904,10 @@ function useCar(id, quiet) {
   board = SetupBoard.validate(c.board || {}) || { ...DEFAULT_BOARD };
   if (c.rig && SCALES[c.rig.scale]) Object.assign(rig, c.rig);
   boardCar = c.shell && BY_ID.has(c.shell) ? c.shell : null;
-  store.set('rig', rig); store.set('board', board); store.set('boardCar', boardCar);
+  store.set('rig', rig); store.set('board', board); store.set('boardCar', boardCar); boardHist = []; histPrev = boardSnap(); syncUndo();
   if ($('#tDial')) {
-    tuner.pos = board[focusK]; syncTuner(); drawBoard(); renderGarageBar(); renderTune();
-    $('#pickCar').innerHTML = boardCarHtml(); $('#tireD').value = rig.tireD; $('#tireW').value = rig.tireW;
+    tuner.pos = board[focusK]; syncTuner(); drawBoard(); renderGarageBar(); renderShellBox();
+    $('#tireD').value = rig.tireD; $('#tireW').value = rig.tireW;
     $$('#scaleSeg button').forEach(b => b.classList.toggle('on', b.dataset.scale === rig.scale)); moveSeg($('#scaleSeg'));
   }
   if (!quiet) toast(`已切换到「${c.name}」`);
@@ -952,93 +1018,112 @@ const SRC = {
   rcfJ2: ['RCFans · RWD 后驱漂移基本设定经验', 'https://rcfans.com/thread-752046-1-1.html'],
   rcfTable: ['RCFans · 漂移车架设定（闹仔调车表）', 'https://www.rcfans.com/thread-401862-1-1.html'],
   ae: ['1/10 RWD Drift Setup Guide', 'https://www.applianceelectronics.co.uk/blogs/rc-drift-setup-example'],
+  d24: ['1/24 · DriftTracks 的 HPI D24 设定建议', 'https://drifttracks.de/hpi-stage-d24?lang=en'],
+  marcus: ['Marcus RWD RC Drift · 前轮定位', 'https://ameblo.jp/marcus38060/entry-12351833320.html'],
+  order: ['CompetitionX · 调校顺序', 'https://www.competitionx.com/rc-tuning-guide-set-up-order/'],
   bmr: ['BMR-X Pro 1/24 后驱车架介绍', 'https://k.sina.cn/article_1760441023_68ee32bf00100zhnb.html'],
   angle: ['Why Drift Cars Run More Steering Angle', 'https://scarles.co.nz/blogs/news/why-drift-cars-run-more-steering-angle-and-how-to-get-it']
 };
-const BASELINES = {
-  '1/24': { title: '1/24 后驱蚊车', note: '蚊车本身容易过甩，思路是「减甩」：后轮也要给负外倾，场地越小束角可以越大。轴距越长越难控。', src: ['rcf24', 'rcfTune', 'rcfYear', 'rcfJ2', 'ae', 'angle'], rows: [
-    ['frontCamber', '前外倾', '−4° ~ −6°', -5, '太大会让转向角变小、后轮抓地变差'],
-    ['rearCamber', '后外倾', '−2° ~ −3°', -2.5, '1/24 必须给后轮负外倾来减甩'],
-    ['frontToe', '前束（单侧）', '0° ~ −1°（外八）', -0.5, '外八有助于横走、入弯'],
-    ['rearToe', '后束（单侧）', '+1° ~ +3°（内八）', 2, '内八多，推力更多指向车身中线；小场地车友会给到更大'],
-    ['caster', '主销后倾', '适量，参考 1/10 的 8° ~ 10°', 8, '帮陀螺仪感受路面、减少抖动；太大车尾会把车头拉离轨迹']] }
-};
-const FIXES = [
-  { k: 'push', t: '推头 · 转向不足', d: '车头往外跑，尾巴甩不起来，横不过去。', src: ['rcfTable'], acts: [
-    ['frontCamber', -1, '前外倾加大（更负）'], ['rearCamber', 0.5, '后外倾减小'], ['caster', -1, '主销后倾减小'], ['frontTrack', -1, '前轮距减小'], ['rearTrack', -1, '后轮距减小（低速场）']],
-    tips: ['后轮车高差（Droop）加大。'] },
-  { k: 'spin', t: '过甩 · 转向过度', d: '尾巴甩太快、容易打转，反打接不住。蚊车最常见。', src: ['rcfTable', 'rcf24', 'rcfJ2', 'rcfTune'], acts: [
-    ['rearCamber', -0.5, '后外倾加大（蚊车减甩）'], ['frontCamber', 0.5, '前外倾减小'], ['caster', 1, '主销后倾加大'], ['frontTrack', 1, '前轮距加大（比后轮距略大）'], ['rearToe', 0.5, '后束（内八）加大']],
-    tips: ['后轮车高差（Droop）减小。', '正阿克曼别给太多：容易扎弯心，让车尾走得更快。', '轴距越长越难控，可以试短一点的轴距。'] },
-  { k: 'shake', t: '方向抖 · 回正乱', d: '直线或漂移中前轮来回抖，像和陀螺仪打架。', src: ['rcfYear', 'rcfJ2'], acts: [['caster', 1, '主销后倾加一点']],
-    tips: ['先查陀螺仪方向：拉着车尾往左甩，前轮应往左打；往右甩，应往右打。', '陀螺仪感度不够或反向，比角度问题更常见。', '主销后倾适量即可，过大会让大 offset 轮毂加重舵机负担。'] },
-  { k: 'lock', t: '转向角不够 · 前轮吃不住', d: '打死了还是横不起来，或前轮一打角就打滑。', src: ['rcfYear', 'rcfTune'], acts: [['frontCamber', 0.5, '前外倾减小']],
-    tips: ['前外倾太大会让转向角变小、前轮转向几何变化。', '打死方向后再调拉杆：保持一点点正阿克曼，看对侧前轮离避震约 1 cm。'] }
+/* ---------- 试车：症状 → 先查 → 一次改一项 → 跑两圈 → 记下来 ---------- */
+const leadStep = () => { const L = leadCamber(); return L > 2 ? [{ k: 'frontCamber', d: -1, why: `方向打满时领先轮大约 +${L}°，压在外侧边。外倾更负能让它放平。` }, { k: 'caster', d: -1, why: '后倾小一点，领先轮的负外倾被抵消得少，转向也更灵。' }]
+  : L < -2 ? [{ k: 'frontCamber', d: 1, why: `方向打满时领先轮大约 ${L}°，压在内侧边。外倾往 0 靠能多一点着地面积。` }, { k: 'caster', d: 1, why: '后倾大一点，打满方向时领先轮更容易放平。' }] : []; };
+const SYMPTOMS = [
+  { id: 'push', t: '推头', d: '车头往外跑，横不起来', src: ['d24', 'ae', 'marcus'], check: ['前胎有没有磨平、沾灰，左右是不是同一批', '方向能不能打到底，有没有被限位或遥控器行程挡住', '打满时前轮有没有蹭到车壳'],
+    steps: () => [...leadStep(), { k: 'frontToe', d: -0.5, why: '前轮外八多一点，入弯反应更快。' }, { k: 'rearToe', d: -0.5, why: '后轮内八少一点，车尾更容易转起来。' }, { k: 'frontRide', d: -0.5, why: '车头低一点，重量更容易压到前轮。别低到刮地。' }] },
+  { id: 'spin', t: '过甩', d: '一给油就转圈，接不住', src: ['d24', 'ae', 'rcf24'], check: ['油门上限先降到 75% 试试，出弯慢慢给油', '后胎有没有沾灰、磨损，左右是不是一样', '拎起车转一下车身，陀螺仪有没有往反方向修正'],
+    steps: () => [{ k: 'rearToe', d: 0.5, why: '后轮内八多一点，尾巴更稳，转得慢。' }, { k: 'gyro', d: 5, why: '感度高一点，反打修正更多。开始抖就退回来。' }, { k: 'frontTrack', d: 1, why: '前轮距比后轮距略宽，甩起来没那么突然。' }, { k: 'rearCamber', d: -0.5, why: '不少蚊车车友用后轮负外倾减甩。' }] },
+  { id: 'shake', t: '方向抖', d: '前轮来回抖，像在打架', src: ['d24', 'ae', 'marcus', 'rcfYear'], check: ['陀螺仪方向对不对：车尾往左甩，前轮应该往左打', '舵机臂、拉杆、球头有没有松旷', '陀螺仪有没有粘牢'],
+    steps: () => [{ k: 'gyro', d: -5, why: '感度太高最常见。退一小步，不抖为止。' }, ...(board.frontToe < -0.5 ? [{ k: 'frontToe', d: 0.5, why: '前轮外八太多，直线会发飘。' }] : []), { k: 'caster', d: 1, why: '后倾大一点更稳，回正更强。' }] },
+  { id: 'slow', t: '换向慢', d: '左右甩过去时拖泥带水', src: ['marcus', 'ae'], check: ['舵机速度够不够，电压是不是低了', '悬架有没有发涩，摆臂能不能自己落下去', '陀螺仪感度是不是压住了你的方向'],
+    steps: () => [{ k: 'caster', d: -1, why: '后倾太大转向会变钝。' }, { k: 'frontToe', d: -0.5, why: '前轮外八多一点，初段反应更快。' }, { k: 'rearToe', d: -0.5, why: '后轮内八少一点，车尾过渡更快。' }] },
+  { id: 'grab', t: '突然咬住', d: '滑着滑着一顿，或者跳一下', src: ['d24', 'ae'], check: ['底盘和前轮下摆臂有没有刮地，离地至少留 3 mm', '压一压四个角，悬架有没有卡', '地面有没有灰、接缝，胎面有没有粘东西'],
+    steps: () => [{ k: 'frontRide', d: 0.5, why: '车头高一点，先排除刮地。' }, { k: 'rearRide', d: 0.5, why: '车尾高一点，先排除刮地。' }, ...(board.frontCamber < -7 ? [{ k: 'frontCamber', d: 1, why: '前外倾过了 −7°，有的车架前悬架会卡。' }] : [])] },
+  { id: 'pull', t: '直线跑偏', d: '松手自己往一边走', src: ['marcus', 'd24'], check: ['左右前轮外倾量一遍，必须一样。会往外倾小的那边跑', '左右拉杆长度一样，前束左右一样', '遥控器方向微调归零，舵机臂回到正中', '左右轮距、左右胎是不是一样'], steps: () => [] }
 ];
-let tuneTab = 'base';
+let trial = store.get('trial', null);
+const setTrial = t => { trial = t; store.set('trial', t); };
+const stepWord = s => { const up = s.d > 0; return { frontCamber: up ? '前外倾往 0 靠' : '前外倾再负一点', rearCamber: up ? '后外倾往 0 靠' : '后外倾再负一点', caster: up ? '后倾加大' : '后倾减小', frontToe: up ? '前轮外八减少' : '前轮外八加多', rearToe: up ? '后轮内八加多' : '后轮内八减少', frontRide: up ? '车头升高' : '车头降低', rearRide: up ? '车尾升高' : '车尾降低', gyro: up ? '陀螺仪感度加一点' : '陀螺仪感度退一点', frontTrack: up ? '前轮距加宽' : '前轮距收窄' }[s.k] || TITLES[s.k]; };
+function nextStep(sym) {
+  const done = new Set(trial.done || []);
+  return sym.steps().find(s => { if (done.has(s.k + Math.sign(s.d))) return false; if (isUnset(s.k)) return true; const c = CTL_BY[s.k], v = board[s.k] + s.d, f = REF[s.k]; return v >= c[2] && v <= c[3] && (f.lo == null || (s.d < 0 ? v >= f.lo - 2 : v <= f.hi + 2)); });
+}
+function addLog(change, after, before = '', extra = {}) {
+  const logs = store.get('toolLogs', []); const now = Date.now();
+  logs.unshift({ id: now.toString(36) + Math.random().toString(36).slice(2, 6), ms: now, date: new Date(now).toLocaleDateString('zh-CN'), fields: { car: gCar()?.name || '', surface: '', tyre: `${rig.tireD} × ${rig.tireW} mm`, change, before, after }, board: { ...board }, car: boardCar, ...extra });
+  store.set('toolLogs', logs.slice(0, 200));
+}
+function trialPage() {
+  const sym = trial && SYMPTOMS.find(x => x.id === trial.sym);
+  const head = `${setupTabs(1)}<h1 class="sr-only">试车</h1>`;
+  if (!sym) {
+    app.innerHTML = `${head}<section class="wrap trial"><p class="trial-lead">车哪里不对劲？</p><div class="sym-grid">${SYMPTOMS.map(x => `<button type="button" class="sym" data-sym="${x.id}"><b>${x.t}</b><span>${x.d}</span></button>`).join('')}</div>
+      <p class="trial-note">每次只改一项，跑两圈再说。每一步都会自动记下来，不行就改回去。</p></section>`;
+    $$('[data-sym]').forEach(b => b.onclick = () => { setTrial({ sym: b.dataset.sym, done: [], cur: null, ok: false }); trialPage(); scrollTo({ top: 0, behavior: 'instant' }); });
+    return;
+  }
+  const cur = trial.cur, st = cur || nextStep(sym), from = cur ? cur.from : st && board[st.k], to = cur ? cur.to : st && mm1(board[st.k] + st.d), manual = st && (cur ? cur.manual : isUnset(st.k));
+  const unit = st && CTL_BY[st.k][5], amount = st && `${st.d > 0 ? '加' : '减'} ${Math.abs(st.d)}${unit === 'mm' ? ' mm' : unit}`;
+  const n = (trial.done || []).length + (cur ? 0 : 1);
+  const change = st && (manual ? `<div class="ts-val one"><b>${amount}</b></div>` : `<div class="ts-val"><span>${fullVal(st.k, from)}</span>${I.arrow}<b>${fullVal(st.k, to)}</b></div>`);
+  const card = trial.ok ? `<div class="ts ok"><h2>好了就停在这里</h2><p>这组设定已经记下来了。换场地、换胎之后可能要重新试。</p><div class="ts-btns"><button class="btn primary" data-t="more">还想再调一步</button><button class="btn secondary" data-t="quit">收工</button></div></div>`
+    : cur ? `<div class="ts testing"><p class="ts-n">正在试</p><h2>${stepWord(st)}</h2>${change}<p>跑两圈，比刚才怎么样？</p><div class="ts-res"><button type="button" data-r="ok">好了</button><button type="button" data-r="same">没变化</button><button type="button" data-r="bad">更糟</button></div><button class="link-btn" type="button" data-t="cancel">还没改，退回上一步</button></div>`
+    : st ? `<div class="ts"><p class="ts-n">第 ${n} 个改法</p><h2>${stepWord(st)}</h2>${change}<p>${st.why}</p>${manual ? '<p class="ts-warn">调车表里还没填这项，按你车上的现值加减就行。</p>' : ''}<div class="ts-btns"><button class="btn primary" data-t="go">改好了，去试车</button><button class="btn secondary" data-t="skip">跳过</button></div></div>`
+    : `<div class="ts"><h2>${sym.steps().length || (trial.done || []).length ? '能试的都试过了' : '这个不用调角度，先对左右'}</h2><p>${sym.steps().length || (trial.done || []).length ? '多半不是角度的问题。回头再查一遍上面几样，尤其是轮胎和陀螺仪。' : '左右不一样，调别的都没用。把上面几样量一遍，一般就好了。'}</p><div class="ts-btns"><button class="btn secondary" data-t="quit">换个症状</button></div></div>`;
+  app.innerHTML = `${head}<section class="wrap trial"><div class="trial-top"><div><h2>${sym.t}</h2><p>${sym.d}</p></div><button class="btn small secondary" data-t="quit" type="button">换一个</button></div>
+    ${noAngles() && sym.steps().length ? `<div class="start-card"><div><b>调车表还没填角度</b><span>先填你车上现在的数，或者套用起步值，给出的改法才准。</span></div><a class="btn small primary" href="#/setup">去填</a></div>` : ''}
+    <div class="trial-cols"><div class="tc"><h3>先查，不用动角度</h3><ul>${sym.check.map((c, i) => `<li><label><input type="checkbox" data-ck="${i}"${(trial.ck || []).includes(i) ? ' checked' : ''}><i></i><span>${c}</span></label></li>`).join('')}</ul></div>${card}</div>
+    <details class="fine"><summary>依据</summary><p>改法是方向，不是定量。1/24 的公开资料少，部分参考 1/10。领先轮的角度是按外倾、后倾和打角算的，没算主销内倾和车身侧倾。</p>${srcLinks(sym.src)}</details></section>`;
+  $$('[data-ck]').forEach(x => x.onchange = () => { const i = +x.dataset.ck, a = new Set(trial.ck || []); x.checked ? a.add(i) : a.delete(i); setTrial({ ...trial, ck: [...a] }); });
+  const line = s => manual ? `${stepWord(s)}（${amount}）` : `${TITLES[s.k]} ${fullVal(s.k, from)} → ${fullVal(s.k, to)}`;
+  const put = (k, v) => { if (!manual) { board[k] = v; if (CTL_BY[k][6] === 'size') store.set('mineSet', true); saveBoard(); } };
+  $$('[data-t]').forEach(b => b.onclick = () => {
+    const a = b.dataset.t;
+    if (a === 'quit') setTrial(null);
+    if (a === 'more') setTrial({ ...trial, ok: false });
+    if (a === 'skip') setTrial({ ...trial, done: [...trial.done, st.k + Math.sign(st.d)] });
+    if (a === 'go') { put(st.k, to); setTrial({ ...trial, cur: { k: st.k, d: st.d, from, to, manual } }); }
+    if (a === 'cancel') { put(st.k, from); setTrial({ ...trial, cur: null }); }
+    trialPage(); $('.ts')?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+  });
+  $$('[data-r]').forEach(b => b.onclick = () => {
+    const res = b.dataset.r;
+    addLog(line(st), { ok: '好了', same: '没变化', bad: '更糟' }[res], sym.t, { res });
+    if (res !== 'ok') put(st.k, from);
+    setTrial({ ...trial, cur: null, ok: res === 'ok', done: [...trial.done, st.k + Math.sign(st.d)] });
+    toast(res === 'ok' ? '记下了' : manual ? '记下了，记得在车上改回去' : `记下了，${TITLES[st.k]}已改回 ${fullVal(st.k, from)}，车上也要改回去`);
+    trialPage();
+  });
+}
+/* ---------- 记录 ---------- */
+const SHEET = CTL.map(c => [c[0], TITLES[c[0]]]);
+const sheetText = (b, name) => [`调车表${name ? '：' + name : ''}`, ...SHEET.filter(([k]) => b[k] != null && !isUnset(k, b[k])).map(([k, l]) => `${l} ${fullVal(k, b[k])}`), `轮胎 ${rig.tireD} × ${rig.tireW} mm，${rig.scale}`, '24cheke.com 调车板'].join('\n');
+function logPage() {
+  const logs = store.get('toolLogs', []);
+  const diff = l => { const b = SetupBoard.validate(l.board || {}); if (!b) return null; return SHEET.filter(([k]) => b[k] !== board[k]).map(([k, n]) => `<li>${n} <b>${fullVal(k, b[k])}</b> <span>现在 ${fullVal(k, board[k])}</span></li>`).join(''); };
+  window.DOU_I18N?.protect(logs.flatMap(l => l.res ? [l.fields.car] : Object.values(l.fields)));
+  app.innerHTML = `${setupTabs(2)}<h1 class="sr-only">记录</h1><section class="wrap log-page"><div class="log-acts"><button class="btn primary" type="button" id="noteBtn">记一笔</button><button class="btn secondary" type="button" id="copySheet">复制现在的调车表</button></div>
+    <form class="note-form" id="noteForm" hidden><textarea id="noteText" maxlength="300" rows="3" placeholder="比如：换了硬胎，地毯场地，尾巴稳多了" aria-label="记录内容" required></textarea><div class="ts-btns"><button class="btn primary small">保存</button><span class="muted">会连同现在的调车表一起存</span></div></form>
+    ${logs.length ? `<ol class="tl">${logs.map(l => { const d = diff(l), r = l.res || ''; return `<li class="r-${r || 'note'}"><header><time>${esc(l.ms ? ago(l.ms) : l.date)}</time>${l.fields.car ? `<span>${esc(l.fields.car)}</span>` : ''}</header><p><b>${esc(l.fields.change)}</b></p>${r ? `<p class="tl-res">${esc(l.fields.before)}：<em>${esc(l.fields.after)}</em></p>` : l.fields.after ? `<p class="tl-res">${esc(l.fields.after)}</p>` : ''}
+      ${d == null ? '' : `<details><summary>${d ? '和现在的设定比' : '和现在的设定一样'}</summary>${d ? `<ul>${d}</ul>` : ''}<div class="mini-actions">${d ? `<button class="btn small secondary" type="button" data-load="${esc(l.id)}">用回这组设定</button>` : ''}<button class="btn small danger" type="button" data-del="${esc(l.id)}">删除</button></div></details>`}</li>`; }).join('')}</ol>`
+    : `<div class="empty small"><b>还没有记录。</b>去「试车」走一遍，每一步都会自动记在这里。<br><a class="btn secondary small" href="#/setup?tab=trial">去试车</a></div>`}
+    <p class="muted small-note">记录存在这台设备的浏览器里，最多 200 条。</p></section>`;
+  $('#noteBtn').onclick = () => { $('#noteForm').hidden = !$('#noteForm').hidden; if (!$('#noteForm').hidden) $('#noteText').focus(); };
+  $('#noteForm').onsubmit = e => { e.preventDefault(); const t = $('#noteText').value.trim(); if (!t) return; addLog(t, ''); toast('记下了'); logPage(); };
+  $('#copySheet').onclick = () => copy(sheetText(board, gCar()?.name));
+  $$('[data-load]').forEach(b => b.onclick = () => { const l = logs.find(x => x.id === b.dataset.load), v = SetupBoard.validate(l.board); if (!v) return toast('这条记录的尺寸无效'); board = v; saveBoard(); toast('已用回这组设定，可以在调车页撤销'); logPage(); });
+  $$('[data-del]').forEach(b => b.onclick = () => { if (!confirm('删除这条记录？')) return; store.set('toolLogs', logs.filter(x => x.id !== b.dataset.del)); logPage(); });
+}
 function bindRig() {
   const seg = $('#scaleSeg');
   const mark = () => { $$('#scaleSeg button').forEach(b => b.classList.toggle('on', b.dataset.scale === rig.scale)); moveSeg(seg); };
-  seg.onclick = e => { const b = e.target.closest('[data-scale]'); if (!b) return; rig.scale = b.dataset.scale; rig.tireD = SCALES[rig.scale].d; rig.tireW = SCALES[rig.scale].w; $('#tireD').value = rig.tireD; $('#tireW').value = rig.tireW; mark(); saveRig(); renderTune(); };
+  seg.onclick = e => { const b = e.target.closest('[data-scale]'); if (!b) return; rig.scale = b.dataset.scale; rig.tireD = SCALES[rig.scale].d; rig.tireW = SCALES[rig.scale].w; $('#tireD').value = rig.tireD; $('#tireW').value = rig.tireW; mark(); saveRig(); };
   [['tireD', 10, 120], ['tireW', 3, 60]].forEach(([k, lo, hi]) => $('#' + k).oninput = e => { const v = parseFloat(e.target.value); if (v >= lo && v <= hi) { rig[k] = v; saveRig(); } });
   mark();
 }
 function srcLinks(keys) { return `<div class="src-row">${keys.map(k => `<a href="${esc(SRC[k][1])}" target="_blank" rel="noopener">${esc(SRC[k][0])} ↗</a>`).join('')}</div>`; }
-function renderTune() {
-  const body = $('#tuneBody'); if (!body) return;
-  $$('#tuneSeg button').forEach(b => b.classList.toggle('on', b.dataset.t === tuneTab)); moveSeg($('#tuneSeg'));
-  $('#tuneSeg').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { tuneTab = b.dataset.t; renderTune(); } };
-  if (tuneTab === 'base') {
-    const B = BASELINES['1/24'];
-    body.innerHTML = `<div class="form-card"><div class="lib-head-row"><div><h3>${B.title} · 起步参考</h3><p class="muted">${B.note}</p></div>
-</div>
-      <div class="base-table">${B.rows.map(([k, l, range, v, why, u = '°']) => `<div class="base-row"><div><b>${l}</b><small>${esc(why)}</small></div><span class="range">${range}</span><span class="now">当前 ${board[k] + u}</span><button class="btn small secondary" data-set="${k}" data-v="${v}">设为 ${v + u}</button></div>`).join('')}</div>
-      <div class="mini-actions"><button class="btn primary" id="applyBase">全部套用到调车板</button></div>
-      <details class="fine"><summary>说明与参考来源</summary><p>这些是起点，不是答案。路面、轮胎、车架几何不同，结果会差很多。套用后建议在「调车工具 → 调校记录」记一笔再试车。</p>${srcLinks(B.src)}</details></div>`;
-    $$('#tuneBody [data-set]').forEach(b => b.onclick = () => { setBoardValue(b.dataset.set, +b.dataset.v); renderTune(); });
-    $('#applyBase').onclick = () => { B.rows.forEach(([k, , , v]) => setBoardValue(k, v)); toast(`已套用 ${B.title} 起步参考`); renderTune(); };
-  }
-  if (tuneTab === 'fix') {
-    body.innerHTML = `<div class="fix-grid">${FIXES.map(f => `<article class="fix-card"><h3>${f.t}</h3><p class="muted">${f.d}</p>
-      ${f.acts.length ? `<div class="fix-acts">${f.acts.map(([k, d, l]) => `<button class="fix-act" data-k="${k}" data-d="${d}"><span>${l}</span><b>${d > 0 ? '+' : ''}${d}${['frontTrack', 'rearTrack'].includes(k) ? ' mm' : '°'}</b></button>`).join('')}</div>` : ''}
-      ${f.tips.length ? `<ul class="fix-tips">${f.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</article>`).join('')}</div>
-      <details class="fine"><summary>说明与参考来源</summary><p>点一项就在调车板上改一小步，屏幕上能看到车轮变化。这是方向，不是定量：先改一项、试车、再决定要不要继续。</p>${srcLinks([...new Set(FIXES.flatMap(f => f.src))])}</details>`;
-    $$('#tuneBody .fix-act').forEach(b => b.onclick = () => { const k = b.dataset.k, d = +b.dataset.d; setBoardValue(k, (board[k] || 0) + d); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); toast(`${b.querySelector('span').textContent}：现在 ${board[k]}${['frontTrack', 'rearTrack'].includes(k) ? ' mm' : '°'}`); });
-  }
-  if (tuneTab === 'fit') {
-    const c = boardCar && BY_ID.get(boardCar);
-    if (!c) { body.innerHTML = `<div class="empty small"><b>还没有叠加车壳。</b>选一款车壳，画板上会用黄色虚线画出它的轮眉，和底盘车轮对照。<br><br><button class="btn primary" id="fitPick">选择车壳</button></div>`; $('#fitPick').onclick = () => openSpot('pick'); return; }
-    const row = (label, chassis, shell, perSide) => {
-      if (chassis == null || shell == null) return `<div class="fit-row"><b>${label}</b><span class="muted">车壳缺少这项数据</span></div>`;
-      const d = Math.round((chassis - shell) * 10) / 10, side = Math.round(d / 2 * 10) / 10;
-      const ok = Math.abs(perSide ? side : d) <= (perSide ? 0.5 : 1);
-      const say = perSide ? (ok ? '对正' : d > 0 ? `每侧外凸 ${side} mm` : `每侧内缩 ${-side} mm`) : (ok ? '对正' : d > 0 ? `底盘长 ${d} mm` : `底盘短 ${-d} mm`);
-      const hint = perSide ? (ok ? '' : d > 0 ? '换 offset 更小的轮毂，或减垫片' : `可加约 ${-side} mm 轮毂垫片 / 换更大 offset`) : (ok ? '' : '可调轴距的车架往车壳轴距靠');
-      return `<div class="fit-row ${ok ? 'ok' : 'off'}"><b>${label}</b><span>底盘 ${chassis} · 车壳 ${shell}</span><span class="say">${say}</span><small>${hint}</small></div>`;
-    };
-    body.innerHTML = `<div class="form-card"><div class="lib-head-row"><div><h3>${esc(c.name)}</h3><p class="muted">${esc(c.brand)} · 车壳尺寸按轮眉中心测；底盘按轮胎中心。黄色虚线 = 车壳轮眉。</p></div>
-      <label class="switch-row small"><span>显示轮眉</span><input type="checkbox" id="shellOn" ${rig.shellOn ? 'checked' : ''}><i class="switch"></i></label></div>
-      <div class="fit-list">${row('轴距', board.wheelbase, c.wb, false)}${row('前轮距', board.frontTrack, c.ft, true)}${row('后轮距', board.rearTrack, c.rt, true)}</div>
-      <div class="mini-actions"><button class="btn secondary" id="fitApply">把底盘设成车壳尺寸</button><button class="btn secondary" id="fitOther">换一款车壳</button><button class="btn small danger" id="fitClear">移除</button></div>
-      <p class="muted small-note">可调轴距的 1/24 车架能兼容大部分静态车壳（例如 BMR-X Pro 标称轴距 99.5–117 mm）。实际装车前请用卡尺复核。</p>${srcLinks(['bmr'])}</div>`;
-    $('#shellOn').onchange = e => { rig.shellOn = e.target.checked; saveRig(); };
-    $('#fitApply').onclick = () => { applyShellToChassis(c); setup(); tuneTab = 'fit'; toast('底盘尺寸已设成车壳尺寸'); };
-    $('#fitOther').onclick = () => openSpot('pick');
-    $('#fitClear').onclick = () => { boardCar = null; saveBoard(); setup(); };
-  }
-}
-function boardCarHtml() {
-  const c = boardCar && BY_ID.get(boardCar);
-  return c ? `${img(c.thumb, '')}<div><b>${esc(c.name)}</b><span>车壳轮眉已叠加在画板上 · ${fitSummary(c)}</span></div>${I.arrow}` : `<div><b>叠加一款车壳</b><span>对照轮眉位置，看轮子是否对正</span></div>${I.arrow}`;
-}
-function fitSummary(c) {
-  if (!c.wb) return '缺少轴距数据';
-  const d = Math.round((board.wheelbase - c.wb) * 10) / 10;
-  return Math.abs(d) <= 1 ? '轴距对正' : `轴距${d > 0 ? '长' : '短'} ${Math.abs(d)} mm`;
-}
 function loadCarToBoard(c, rerender = true) {
   boardCar = c.id; rig.shellOn = true; store.set('rig', rig); saveBoard();
-  if (rerender) { if (route().name === 'setup') setup(); else location.hash = '#/setup'; toast('已叠加「' + c.name + '」，画板上黄色的就是车壳'); }
+  if (rerender) { if (route().name === 'setup') setup(); else location.hash = '#/setup'; toast('已叠加「' + c.name + '」，黄色的是车壳'); }
 }
 function applyShellToChassis(c) {
   if (c.wb) board.wheelbase = Math.min(300, Math.max(50, c.wb));
@@ -1046,7 +1131,28 @@ function applyShellToChassis(c) {
   if (c.rt) board.rearTrack = Math.min(250, Math.max(30, c.rt));
   saveBoard();
 }
-function saveBoard() { store.set('board', board); store.set('boardCar', boardCar); drawBoard(); garageTouch(); const pc = $('#pickCar'); if (pc) pc.innerHTML = boardCarHtml(); if (tuneTab === 'fit' && $('#tuneBody') && !saveBoard.busy) { saveBoard.busy = true; renderTune(); saveBoard.busy = false; } }
+let boardHist = [], histT = 0, histPrev = null;
+const boardSnap = () => JSON.stringify([board, boardCar]);
+function saveBoard() {
+  const now = Date.now(), cur = boardSnap();
+  if (histPrev == null) histPrev = JSON.stringify([store.get('board', DEFAULT_BOARD), store.get('boardCar', null)]);
+  if (cur !== histPrev) { if (now - histT > 900) { boardHist.push(histPrev); if (boardHist.length > 40) boardHist.shift(); } histT = now; histPrev = cur; }
+  store.set('board', board); store.set('boardCar', boardCar); drawBoard(); garageTouch(); renderShellBox(); syncUndo();
+}
+function syncUndo() { const b = $('#undoBtn'); if (b) b.hidden = !boardHist.length; }
+function undoBoard() {
+  const h = boardHist.pop(); if (!h) return; const [b, c] = JSON.parse(h);
+  board = SetupBoard.validate(b) || { ...DEFAULT_BOARD }; boardCar = c && BY_ID.has(c) ? c : null; histPrev = boardSnap(); histT = 0;
+  store.set('board', board); store.set('boardCar', boardCar); garageTouch();
+  if ($('#tDial')) { tuner.pos = board[focusK]; syncTuner(); drawBoard(); renderShellBox(); } syncUndo(); toast('已撤销上一步');
+}
+function renderShellBox() {
+  const box = $('#shellBox'); if (!box) return; const c = boardCar && BY_ID.get(boardCar);
+  if (!c) { box.innerHTML = `<button class="pick-car" type="button" data-sb="pick"><div><b>叠一款车壳上来</b><span>看轮子和轮眉对不对得正</span></div>${I.arrow}</button>`; return; }
+  const f = fitOf(c, pick3(board));
+  box.innerHTML = `<div class="sb-top">${img(c.thumb, '')}<div><b>${esc(c.name)}</b><span class="g-${f.g}">${FIT_WORD[f.g]}</span></div><button type="button" class="sb-x" data-sb="clear" aria-label="移除车壳">${I.x}</button></div>${f.g === 'na' ? '' : fitRows(f)}
+    <div class="sb-btns"><button type="button" class="t-chip" data-sb="copy">底盘设成车壳尺寸</button><button type="button" class="t-chip" data-sb="pick">换一款</button></div>`;
+}
 let shownBoard = null, boardRaf = 0, boardHits = [];
 // Board redraws are eased: the drawn values glide toward the real ones, so wheels move smoothly.
 function drawBoard() { if ($('#board') && !boardRaf) boardRaf = requestAnimationFrame(renderBoard); }
@@ -1074,24 +1180,34 @@ function renderBoard() {
   const rs = $('#rigSum'); if (rs) rs.textContent = `${rig.scale} · ${rig.tireD} × ${rig.tireW} mm`;
   if (moving) boardRaf = requestAnimationFrame(renderBoard);
 }
+const CARD = [54, 85.6];   // every bank / ID card (ISO ID-1), mm
 function calibrate() {
-  let x = cal?.scale.x * 50 || 189, y = cal?.scale.y * 50 || 189;
-  const el = document.createElement('div'); el.className = 'cal';
-  el.innerHTML = `<div class="cal-stage"><div class="cal-x"></div><div class="cal-y"></div><p>把尺子贴在屏幕上，拖动下面两个滑块，让绿色横线和竖线都正好是 <b style="color:var(--text)">5 cm</b>。</p></div>
-    <div class="cal-ctl"><div class="ctl"><div class="ctl-head"><span>横向 5 cm</span><output id="cx"></output></div><div class="stepper"><button data-c="x" data-d="-0.5">−</button><input type="range" id="calx" min="80" max="600" step=".1" value="${x}"><button data-c="x" data-d="0.5">+</button></div></div>
-    <div class="ctl"><div class="ctl-head"><span>纵向 5 cm</span><output id="cy"></output></div><div class="stepper"><button data-c="y" data-d="-0.5">−</button><input type="range" id="caly" min="80" max="600" step=".1" value="${y}"><button data-c="y" data-d="0.5">+</button></div></div>
-    <label class="f"><span>或者按平板型号估算（仍建议用尺核对）</span><select id="calPreset"><option value="">选择型号…</option>${TabletCalibration.presets.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
-    <div style="display:flex;gap:10px;justify-content:center"><button class="btn secondary" id="calCancel">取消</button><button class="btn primary" id="calOk">我已用尺核对，保存</button></div></div>`;
+  let mode = 'card', x = cal?.scale.x || 5.2, y = cal?.scale.y || x;   // px per mm
+  const el = document.createElement('div'); el.className = 'cal cal2';
   document.body.appendChild(el); document.body.classList.add('locked');
-  const upd = () => { $('.cal-x', el).style.width = x + 'px'; $('.cal-y', el).style.height = y + 'px'; $('#cx', el).textContent = x.toFixed(1) + ' px'; $('#cy', el).textContent = y.toFixed(1) + ' px'; $('#calx', el).value = x; $('#caly', el).value = y; };
-  upd();
-  $('#calx', el).oninput = e => { x = +e.target.value; upd(); };
-  $('#caly', el).oninput = e => { y = +e.target.value; upd(); };
-  $('#calPreset', el).onchange = e => { const r = TabletCalibration.estimate(e.target.value, { screenWidth: screen.width, screenHeight: screen.height }); if (!r) { if (e.target.value) toast('这块屏幕和所选型号对不上'); return; } x = r.x; y = r.y; upd(); toast('已按 ' + r.name + ' 估算，请用尺核对'); };
-  el.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; if (b.dataset.c === 'x') x += +b.dataset.d; else y += +b.dataset.d; upd(); });
   const close = () => { el.remove(); document.body.classList.remove('locked'); };
-  $('#calCancel', el).onclick = close;
-  $('#calOk', el).onclick = () => { const s = SetupBoard.calibration(x, y); if (!s) return toast('数值超出范围'); cal = { scale: s, key: screenKey() }; store.set('calibration', cal); close(); drawBoard(); toast('校准已保存'); };
+  const upd = () => {
+    if (mode === 'card') { const land = el.dataset.land === '1', c = $('.cc', el); c.style.width = CARD[land ? 1 : 0] * x + 'px'; c.style.height = CARD[land ? 0 : 1] * x + 'px'; $('#cs', el).value = x; }
+    else { $('.cal-x', el).style.width = x * 50 + 'px'; $('.cal-y', el).style.height = y * 50 + 'px'; $('#calx', el).value = x; $('#caly', el).value = y; }
+  };
+  const step = (id, v, l) => `<div class="stepper"><button data-c="${id}" data-d="-.02" type="button" aria-label="${l}小一点">−</button><input type="range" id="${id}" min="1.6" max="12" step=".01" value="${v}" aria-label="${l}"><button data-c="${id}" data-d=".02" type="button" aria-label="${l}大一点">+</button></div>`;
+  const draw = () => {
+    el.dataset.land = innerHeight < 620 && innerWidth > 640 ? '1' : '0';
+    el.innerHTML = mode === 'card' ? `<div class="cc-stage"><div class="cc"><p>把一张银行卡或身份证<br>贴着左上角放在屏幕上</p></div></div>
+      <div class="cal-ctl"><p>拖滑块，让绿框和卡片一样大。</p>${step('cs', x, '卡片')}`
+      : `<div class="cal-stage"><div class="cal-x"></div><div class="cal-y"></div><p>把尺子贴在屏幕上，让两条绿线都正好是 <b>5 cm</b>。</p></div><div class="cal-ctl"><p>横向</p>${step('calx', x, '横向')}<p>纵向</p>${step('caly', y, '纵向')}`;
+    el.insertAdjacentHTML('beforeend', ''); const ctl = $('.cal-ctl', el);
+    ctl.insertAdjacentHTML('beforeend', `<div class="cal-btns"><button class="link-btn" type="button" data-m>${mode === 'card' ? '手边没卡，用尺子' : '改用银行卡'}</button><span><button class="btn secondary" type="button" data-no>取消</button><button class="btn primary" type="button" data-yes>对齐了</button></span></div>`);
+    upd();
+  };
+  el.addEventListener('input', e => { const v = +e.target.value; if (e.target.id === 'cs') x = y = v; if (e.target.id === 'calx') x = v; if (e.target.id === 'caly') y = v; upd(); });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-c]'); if (b) { const d = +b.dataset.d, k = b.dataset.c, lim = v => Math.max(1.6, Math.min(12, v)); if (k !== 'caly') x = lim(x + d); if (k === 'cs') y = x; if (k === 'caly') y = lim(y + d); return upd(); }
+    if (e.target.closest('[data-m]')) { mode = mode === 'card' ? 'ruler' : 'card'; if (mode === 'card') y = x; return draw(); }
+    if (e.target.closest('[data-no]')) return close();
+    if (e.target.closest('[data-yes]')) { const s = SetupBoard.calibration(x * 50, y * 50); if (!s) return toast('数值超出范围'); cal = { scale: s, key: screenKey() }; store.set('calibration', cal); close(); drawBoard(); toast('校准好了，画板现在是 1:1'); }
+  });
+  draw();
 }
 
 /* ---------- detail sheet ---------- */
@@ -1115,15 +1231,18 @@ function topView(c, m) {
     <text x="0" y="${fy - 5}" text-anchor="middle">${dim(c.ft)}</text><text x="0" y="${ry - 5}" text-anchor="middle">${dim(c.rt)}</text><text x="${w2 + 16}" y="3">${dim(c.wb)}</text>
   </svg>`;
 }
+function fitRows(f) {
+  const row = (l, d, txt) => `<div class="fg"><span>${l}</span><div class="fg-bar"><i style="left:${d == null ? 50 : 50 + Math.max(-1, Math.min(1, d / 8)) * 48}%" class="${d == null ? 'na' : Math.abs(d) <= FIT_OK ? 'ok' : Math.abs(d) <= FIT_NEAR ? 'near' : 'far'}"></i></div><b>${txt}</b></div>`;
+  const side = d => d == null ? '没数据' : d === 0 ? '对正' : `每边${d > 0 ? '凸' : '缩'} ${Math.abs(d)}`;
+  return `<div class="fgs">${row('轴距', f.w, f.w === 0 ? '一样' : `你的车${f.w > 0 ? '长' : '短'} ${Math.abs(f.w)}`)}${row('前轮', f.f, side(f.f))}${row('后轮', f.r, side(f.r))}</div>`;
+}
 /* does this shell fit my car? verdict + three difference gauges + top view */
 function fitPanel(c) {
   const m = mine(), f = fitOf(c, m);
   if (!m) return `<div class="fitp none"><div class="fitp-main"><h3>能上你的车吗？</h3><p>填一次你车的轴距和轮距，这里直接告诉你差几毫米。</p><button class="btn primary" data-mine>填我的车尺寸</button></div><div class="fitp-view">${topView(c)}</div></div>`;
-  const row = (l, d, txt) => `<div class="fg"><span>${l}</span><div class="fg-bar"><i style="left:${d == null ? 50 : 50 + Math.max(-1, Math.min(1, d / 8)) * 48}%" class="${d == null ? 'na' : Math.abs(d) <= FIT_OK ? 'ok' : Math.abs(d) <= FIT_NEAR ? 'near' : 'far'}"></i></div><b>${txt}</b></div>`;
-  const side = d => d == null ? '没数据' : d === 0 ? '对正' : `每边${d > 0 ? '凸' : '缩'} ${Math.abs(d)}`;
   const say = { ok: '对得上你的车', near: '要微调才对得上', far: '和你的车差得多', na: '这款缺轴距，没法比' }[f.g];
   return `<div class="fitp g-${f.g}"><div class="fitp-main"><h3>${say}</h3>
-    ${f.g === 'na' ? '' : `<div class="fgs">${row('轴距', f.w, f.w === 0 ? '一样' : `你的车${f.w > 0 ? '长' : '短'} ${Math.abs(f.w)}`)}${row('前轮', f.f, side(f.f))}${row('后轮', f.r, side(f.r))}</div>`}
+    ${f.g === 'na' ? '' : fitRows(f)}
     <p class="fitp-note">单位 mm，按你的车 ${m.wheelbase} / ${m.frontTrack} / ${m.rearTrack} 比，差 ${FIT_OK} 以内算对得上。只是尺寸参考，装之前请实物核对。</p><button class="link-btn" data-mine>改我的车尺寸</button></div>
     <div class="fitp-view">${topView(c, m)}<p><i class="k1"></i>车壳轮眉 <i class="k2"></i>你的车轮</p></div></div>`;
 }
@@ -1740,6 +1859,8 @@ function userPage() {
 
 /* ---------- 调车工具与记录 ---------- */
 const TOOL_SOURCES = [
+  ['CompetitionX · 调校顺序', 'https://www.competitionx.com/rc-tuning-guide-set-up-order/'],
+  ['DriftTracks · HPI D24（1/24）设定建议', 'https://drifttracks.de/hpi-stage-d24?lang=en'],
   ['Atomic：小比例 DRZ3 转向结构说明', 'https://www.rcatomic.com/atomic/index.php?cPath=47_330&main_page=product_info&products_id=6341'],
   ['GL Racing：小比例车架与工具官方手册', 'https://gl-racing.com/store/index.php?journal_blog_post_id=1&route=journal3%2Fblog%2Fpost'],
   ['Yokomo：转向与 Ackermann 实车调校', 'https://ameblo.jp/t-yokomo/entry-12239515532.html'],
@@ -1749,12 +1870,10 @@ const TOOL_SOURCES = [
   ['SkyRC：外倾角仪测量说明', 'https://www.skyrc.com/files/235/500042_DigitalCamberGauge_Instruction_Manual_En_1.0.pdf'],
   ['RC Maker：实测 Camber Gain 工具', 'https://www.rcmaker.com.au/products/3dx-carbon-digital-camber-gain-attachment-for-1-10th-onroad-offroad-4mm-axle']
 ];
-const LOG_FIELDS = [['car', '车架 / 版本'], ['surface', '场地 / 路面'], ['tyre', '轮胎'], ['change', '这次只改了什么'], ['before', '调整前的表现'], ['after', '试车后的表现']];
-const CMP_FIELDS = [['wheelbase', '轴距', 'mm'], ['frontTrack', '前轮距', 'mm'], ['rearTrack', '后轮距', 'mm'], ['frontToe', '前单侧 Toe', '°'], ['rearToe', '后单侧 Toe', '°'], ['frontCamber', '前 Camber', '°'], ['rearCamber', '后 Camber', '°'], ['caster', 'Caster', '°']];
-let toolTab = 'measure', toolDraft = store.get('toolDraft', {}), cmpIds = [];
+let toolTab = 'measure', toolDraft = store.get('toolDraft', {});
 function toolsPage() {
-  const tabs = [['measure', '测量换算'], ['weight', '四角配重'], ['log', '调校记录'], ['guide', '怎么测']];
-  app.innerHTML = `<section class="wrap lib-head page-enter"><h1>调车工具与记录</h1><p>测量、记录，再试车。一次改一项，保留能回退的设置。</p></section>
+  const tabs = [['measure', '测量换算'], ['weight', '四角配重'], ['guide', '怎么测']];
+  app.innerHTML = `${setupTabs(3)}<h1 class="sr-only">调车工具</h1>
   <section class="wrap tools"><div class="seg tools-seg" id="toolSeg"><i></i>${tabs.map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</div><div id="toolBody"></div></section>`;
   $('#toolSeg').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { toolTab = b.dataset.tab; renderTools(); } };
   renderTools();
@@ -1776,28 +1895,12 @@ function renderTools() {
   if (toolTab === 'weight') body.innerHTML = `<div class="form-card weight-card"><h3>四角称重</h3><p class="muted">装好日常行驶的电池和装备，四个秤在同一水平面归零后再放车，按实际读数填写。</p>
     <div class="corner-pad"><div class="car-outline"></div>${[['lf', '左前'], ['rf', '右前'], ['lr', '左后'], ['rr', '右后']].map(([k, l]) => `<div class="corner c-${k}">${tField('corner', k, l, 'g')}</div>`).join('')}</div>
     <div class="result" id="cornerRes"></div><p class="muted small-note">不同车型和玩法没有统一的最佳配重。这些数字用来比较你自己的两次调整，不判断「合格」。</p></div>`;
-  if (toolTab === 'log') {
-    const logs = store.get('toolLogs', []);
-    body.innerHTML = `<div class="form-card"><h3>一次改动，一次记录</h3>
-      <div class="f-grid">${LOG_FIELDS.map(([k, l]) => `<label class="f ${['change', 'before', 'after'].includes(k) ? 'span2' : ''}"><span>${l}</span><textarea data-g="log" data-k="${k}" rows="${['change', 'before', 'after'].includes(k) ? 2 : 1}" maxlength="300">${esc((toolDraft.log || {})[k] || '')}</textarea></label>`).join('')}</div>
-      <button class="btn primary" id="saveLog">保存记录</button><p class="muted small-note">会同时存下调车板当前的尺寸、前束、外倾和 Caster 设置。只存在这台设备的浏览器里，最多 50 条。</p></div>
-      ${cmpIds.length ? `<div class="form-card" id="cmpCard">${cmpHtml(logs)}</div>` : ''}
-      <div class="log-list">${logs.length ? logs.map(l => `<article class="log-item ${cmpIds.includes(l.id) ? 'picked' : ''}"><header><b>${esc(l.fields.car)}</b><span>${esc(l.date)}</span></header>
-        <p>${esc(l.fields.change)}</p><small>${esc([l.fields.surface, l.fields.tyre].filter(Boolean).join(' · '))}</small>
-        <details><summary>调整前后</summary><p>调整前：${esc(l.fields.before || '—')}</p><p>调整后：${esc(l.fields.after)}</p><p class="muted">尺寸：轴距 ${l.board?.wheelbase ?? '—'} · 轮距 ${l.board?.frontTrack ?? '—'}/${l.board?.rearTrack ?? '—'} · Toe ${l.board?.frontToe ?? '—'}/${l.board?.rearToe ?? '—'} · Camber ${l.board?.frontCamber ?? '—'}/${l.board?.rearCamber ?? '—'}</p></details>
-        <div class="mini-actions"><button class="btn small secondary" data-log-copy="${l.id}">复制</button><button class="btn small secondary" data-log-cmp="${l.id}">${cmpIds.includes(l.id) ? '已选对比' : '加入对比'}</button><button class="btn small secondary" data-log-load="${l.id}">载入调车板</button><button class="btn small danger" data-log-del="${l.id}">删除</button></div></article>`).join('') : '<div class="empty small"><b>还没有记录。</b>先从原厂设置开始，记下路面和轮胎，试完再写结果。</div>'}</div>`;
-  }
   if (toolTab === 'guide') body.innerHTML = `<div class="tool-grid">
-    <div class="form-card"><h3>先把测量条件固定</h3><ol class="guide-list"><li>使用平整、水平的基准面，按行驶状态装电池和装备，核对正常车高。</li><li>车轮回中，检查前束和左右对称；从小打角、中段到满舵，分别看两轮实际朝向。</li><li>改过前束、连杆孔位或定位后，重新核对转向和机械干涉。不要把所有车型的垫片调整方向当成相同。</li><li>每次只改一项，在同一路面、同款轮胎上试车，记录前后差别。</li></ol></div>
+    <div class="form-card"><h3>按这个顺序调</h3><ol class="guide-list"><li>先看轮胎：四个干净、左右同款，再量别的。</li><li>装好电池，放在平整水平的面上，先定<b>车高</b>。</li><li>再定<b>轮距</b>，左右一样。</li><li>然后<b>外倾</b>，再<b>后倾</b>，最后<b>前束</b>。改过外倾或后倾，前束都要重新核对。</li><li>机械的都定好了，再调<b>陀螺仪</b>。</li></ol></div>
+    <div class="form-card"><h3>量的时候注意</h3><ol class="guide-list"><li>车轮回中，检查前束和左右对称；从小打角、中段到满舵，分别看两轮实际朝向。</li><li>改过前束、连杆孔位或定位后，重新核对转向和机械干涉。不要把所有车型的垫片调整方向当成相同。</li><li>每次只改一项，在同一路面、同款轮胎上试车，记录前后差别。</li></ol></div>
     <div class="form-card"><h3>工具怎么配合</h3><ul class="guide-list"><li><b>平板</b>：实尺网格、俯视轮框、轮角刻度和对照记录。</li><li><b>卡尺 / 调车尺</b>：轮距、连杆长度及前后间距。</li><li><b>外倾尺 / 数字角度仪</b>：Camber；观察打角和压缩行程中的实测变化。</li><li><b>专用夹具或主销几何资料</b>：Caster。平放的屏幕测不出它。</li><li><b>车高尺 / 下垂尺</b>：车高和 Droop。<b>四角秤</b>：实际重量分布。</li></ul><p class="muted small-note">资料里的工具多是 1/10、1/8 尺寸，不能直接当成适合小比例车。先核对轮轴、量程和尺寸。</p></div>
     <div class="form-card span-all"><h3>来源与进一步阅读</h3><p class="muted">厂家资料与玩家经验分开参考；不提供「一套适合所有车」的漂移数值。</p><div class="source-list">${TOOL_SOURCES.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} <span>↗</span></a>`).join('')}</div></div></div>`;
   bindTools();
-}
-function cmpHtml(logs) {
-  const a = logs.find(l => l.id === cmpIds[0]), b = logs.find(l => l.id === cmpIds[1]);
-  if (!a || !b) return `<h3>A / B 设置对比</h3><p class="muted">已选 ${cmpIds.length} / 2 条，再选一条。</p>`;
-  return `<h3>A / B 设置对比</h3><p class="muted">A：${esc(a.fields.car)} · ${esc(a.date)} → B：${esc(b.fields.car)} · ${esc(b.date)}。差值为 B − A，没记录的值不补零。</p>
-    <table class="m-table cmp-table"><tr><th></th><th>A</th><th>B</th><th>差值</th></tr>${CMP_FIELDS.map(([k, l, u]) => { const x = a.board?.[k], y = b.board?.[k]; const d = x == null || y == null ? null : Math.round((y - x) * 10) / 10; return `<tr><td>${l}</td><td>${x ?? '未记录'}${x == null ? '' : u}</td><td>${y ?? '未记录'}${y == null ? '' : u}</td><td class="${d ? (d > 0 ? 'up' : 'down') : ''}">${d == null ? '—' : (d > 0 ? '+' : '') + d + u}</td></tr>`; }).join('')}</table>`;
 }
 function bindTools() {
   const calc = () => {
@@ -1809,19 +1912,6 @@ function bindTools() {
   $$('#toolBody [data-g]').forEach(inp => inp.addEventListener('input', () => { const g = inp.dataset.g; toolDraft[g] = Object.assign({}, toolDraft[g], { [inp.dataset.k]: inp.value }); store.set('toolDraft', toolDraft); calc(); }));
   calc();
   const tb = $('#toeToBoard'); if (tb) tb.onclick = () => { const t = SetupTools.toe(toolDraft.toe || {}); const v = Math.max(-5, Math.min(5, Math.round(parseFloat(t.side) * 2) / 2)); board.frontToe = v; saveBoard(); toast(`已把前束 ${v}° 带入调车板（按 0.5° 取整）`); };
-  const sl = $('#saveLog'); if (sl) sl.onclick = () => {
-    const f = Object.fromEntries(LOG_FIELDS.map(([k]) => [k, String((toolDraft.log || {})[k] || '').trim().slice(0, 300)]));
-    if (!f.car && gCar()) f.car = gCar().name;
-    if (!f.car || !f.change || !f.after) return toast('至少填写车架、这次改动和试车结果');
-    const logs = store.get('toolLogs', []);
-    if (logs.length >= 50) return toast('已存满 50 条，请先删掉旧记录');
-    logs.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: new Date().toLocaleDateString('zh-CN'), fields: f, board: { ...board }, car: boardCar });
-    store.set('toolLogs', logs); toolDraft.log = {}; store.set('toolDraft', toolDraft); toast('已保存，附上了调车板当前设置'); renderTools();
-  };
-  $$('#toolBody [data-log-del]').forEach(b => b.onclick = () => { if (!confirm('删除这条记录？建议先复制留存。')) return; store.set('toolLogs', store.get('toolLogs', []).filter(l => l.id !== b.dataset.logDel)); cmpIds = cmpIds.filter(x => x !== b.dataset.logDel); renderTools(); });
-  $$('#toolBody [data-log-cmp]').forEach(b => b.onclick = () => { const id = b.dataset.logCmp; if (cmpIds.includes(id)) cmpIds = cmpIds.filter(x => x !== id); else if (cmpIds.length < 2) cmpIds.push(id); else return toast('已选两条，再点已选的可取消'); renderTools(); });
-  $$('#toolBody [data-log-load]').forEach(b => b.onclick = () => { const l = store.get('toolLogs', []).find(x => x.id === b.dataset.logLoad); const v = l && SetupBoard.validate(l.board); if (!v) return toast('这条记录的尺寸无效'); board = v; saveBoard(); location.hash = '#/setup'; toast('已载入记录里的调车板设置'); });
-  $$('#toolBody [data-log-copy]').forEach(b => b.onclick = () => { const l = store.get('toolLogs', []).find(x => x.id === b.dataset.logCopy); if (!l) return; copy(['Dou 调车记录 · ' + l.date].concat(LOG_FIELDS.map(([k, n]) => n + '：' + (l.fields[k] || '—')), CMP_FIELDS.map(([k, n, u]) => n + '：' + (l.board?.[k] ?? '未记录') + u)).join('\n')); });
 }
 
 /* ---------- WeChat login (via the mini program's one-time wx.login code) ---------- */

@@ -12,8 +12,10 @@ function normalizeColors(input) {
 }
 var LIMITS = {
   wheelbase: [50, 300], frontTrack: [30, 250], rearTrack: [30, 250],
-  frontToe: [-5, 5], rearToe: [-10, 10], frontCamber: [-20, 20], rearCamber: [-20, 20], caster: [0, 25]
+  frontToe: [-5, 5], rearToe: [-10, 10], frontCamber: [-20, 20], rearCamber: [-20, 20], caster: [0, 25],
+  frontRide: [0, 15], rearRide: [0, 15], gyro: [0, 100], steer: [0, 75]
 }
+var FILL = { frontCamber: 0, rearCamber: 0, caster: 0, frontRide: 0, rearRide: 0, gyro: 0, steer: 60 }
 function validate(values) {
   var result = {}
   var keys = Object.keys(LIMITS)
@@ -21,7 +23,7 @@ function validate(values) {
     var key = keys[i]
     var raw = values[key]
     // Older saved dimensions predate camber; retain them and default only the new fields.
-    if ((key.indexOf('Camber') !== -1 || key === 'caster') && raw === undefined) raw = 0
+    if (raw === undefined && key in FILL) raw = FILL[key]
     var value = Number(raw)
     if (raw === null || String(raw).trim() === '' || !isFinite(value) || value < LIMITS[key][0] || value > LIMITS[key][1]) return null
     result[key] = Math.round(value * 10) / 10
@@ -220,9 +222,11 @@ function draw(ctx, width, height, scale, values, calibrated, reference, steering
   ;[true, false].forEach(function(front) { wheel(front, -1); wheel(front, 1) })
 
   // ----- camber end views (between the wheels, just inside each axle) -----
+  // On a phone there is no room for all three little diagrams: show only the one being adjusted.
+  var small = values.wheelbase * sy < 320
   ;[true, false].forEach(function(front) {
     var camber = Number(front ? values.frontCamber : values.rearCamber) || 0, on = focus === (front ? 'frontCamber' : 'rearCamber')
-    if (!on && !camber) return
+    if (!on && (!camber || small)) return
     var yy = (front ? fy : ry) + (front ? 1 : -1) * Math.min(28, values.wheelbase / 4.2)
     var gap = Math.min(16, (front ? fx : rx) * .42), ground = yy + hd * .55
     var col = on ? ACC : 'rgba(200,255,217,.5)'
@@ -241,7 +245,7 @@ function draw(ctx, width, height, scale, values, calibrated, reference, steering
 
   // ----- caster side view (centre) -----
   var cas = Number(values.caster) || 0
-  if (cas || focus === 'caster') {
+  if ((cas && !small) || focus === 'caster') {
     var on = focus === 'caster', col = on ? ACC : 'rgba(200,255,217,.5)', R = Math.min(9, values.wheelbase / 10) * Math.min(sx, sy)
     var ccx = cx, ccy = cy - 6
     hit('caster', ccx - R * 2, ccy - R * 2, ccx + R * 2, ccy + R + 18)
