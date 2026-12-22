@@ -284,7 +284,7 @@ input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:v
 input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:#fff}
 .ctl-pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .board-card{position:relative;background:#080b0a;border-radius:var(--r);overflow:hidden;min-height:560px;border:1px solid var(--line)}
-.board-card canvas{display:block;width:100%;height:100%;min-height:560px;touch-action:none}
+.board-card canvas{display:block;width:100%;height:100%;min-height:560px;touch-action:pan-y}
 .board-bar{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
 .board-bar>*{pointer-events:auto}
 .board-card:fullscreen{border-radius:0;border:0}
@@ -1155,7 +1155,7 @@ body.board-max .board-wrap{z-index:85!important}
 .t-big em{font-style:normal;font-size:12px;font-weight:600;color:#000;background:var(--accent);border-radius:6px;padding:2px 6px;margin-left:6px;letter-spacing:0;align-self:center}
 .t-big input{width:4.2em;background:#0b0c0d;border:1px solid var(--accent);border-radius:8px;color:var(--text);font:inherit;text-align:right;padding:2px 6px;outline:0}
 .t-ruler-row{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center}
-.t-ruler{position:relative;height:60px;border-radius:12px;background:#0a0b0c;border:1px solid var(--hair);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;overflow:hidden;
+.t-ruler{position:relative;height:60px;border-radius:12px;background:#0a0b0c;border:1px solid var(--hair);touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;overflow:hidden;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
 .t-ruler.grab{cursor:grabbing}
 .t-ruler canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -1721,12 +1721,24 @@ html[lang=en] .fg{grid-template-columns:76px minmax(50px,1fr) 108px}
 /* 电设疑难 */
 h2.trial-lead{letter-spacing:-.02em}
 .sym-grid+.trial-lead{margin-top:28px}
-.e-order{margin-top:32px;padding:22px;border-radius:var(--r);background:var(--card)}
-.e-order h2{font-size:21px;letter-spacing:-.02em}
+.e-order{margin-top:24px;padding:10px 22px;border-radius:var(--r);background:var(--card)}
+.e-order summary{min-height:44px;display:flex;align-items:center;font-size:19px;font-weight:700;letter-spacing:-.02em;cursor:pointer;list-style:none}
+.e-order summary::-webkit-details-marker{display:none}
+.e-order summary::after{content:"";margin-left:auto;width:9px;height:9px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}
+.e-order[open] summary::after{transform:rotate(-135deg)}
 .e-order ol{margin:12px 0;padding-left:0;list-style:none;counter-reset:o}
 .e-order li{counter-increment:o;display:grid;grid-template-columns:30px 64px 1fr;gap:4px 8px;align-items:baseline;padding:11px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.5}
 .e-order li:first-child{border-top:0}
 .e-order li::before{content:counter(o);font-size:20px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
 .e-order li span{color:#c7c7cc}
 .e-order>p{font-size:14px;color:var(--near);margin-bottom:12px}
-@media (max-width:760px){.e-order{padding:18px 16px}.e-order li{grid-template-columns:26px 56px 1fr}}
+@media (max-width:760px){.e-order{padding:8px 16px}.e-order li{grid-template-columns:26px 56px 1fr}}
+.sym-seg{display:flex;width:100%;max-width:460px;margin:4px 0 18px}
+.sym-seg button{flex:1;min-height:44px;font-size:16px}
+/* 防误触、防左右晃：页面不能横向移动；手机输入框不小于 16px（否则 iPhone 点输入框会放大整页） */
+html,body{overflow-x:clip;overscroll-behavior-x:none}
+.shelf,.chips,.d-gallery,.lib-tabs,.me-tabs,.g-cars,.seg-full{overscroll-behavior-x:contain}
+@media (max-width:1024px){input,select,textarea,.ranges input,.composer input,.composer textarea,.mini-f input,.sort-pick select{font-size:16px!important}
+.t-big input,.bp-val input,.rl-val input{font-size:inherit!important}}
+.sym-seg button.on{background:#3a3a3c;font-weight:600}
+.sym{justify-content:flex-start;align-content:start}

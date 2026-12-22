@@ -198,9 +198,9 @@ function bindRulers(box, m, onChange) {
     const set = (v, live) => { v = mm1(Math.round(clamp(v) / STEP) * STEP); tr.setAttribute('aria-valuenow', v); tr.setAttribute('aria-valuetext', v + ' mm'); if (v !== m[k]) { m[k] = v; if (!$('input', val)) $('b', val).textContent = v; redraw(); onChange(m, live); } else draw(); };
     const settle = () => { cancelAnimationFrame(anim); const go = () => { const d = m[k] - pos; if (Math.abs(d) < .02) { pos = m[k]; draw(); return; } pos += d * .3; draw(); anim = requestAnimationFrame(go); }; go(); };
     const finish = () => { rulerBusy = 0; settle(); onChange(m, false); };
-    let x0 = 0, p0 = 0, lx = 0, lt = 0, vel = 0, drag = false;
-    tr.addEventListener('pointerdown', e => { if (e.button) return; cancelAnimationFrame(anim); drag = true; rulerBusy = Date.now(); tr.setPointerCapture(e.pointerId); x0 = lx = e.clientX; p0 = pos; lt = performance.now(); vel = 0; tr.classList.add('grab'); });
-    tr.addEventListener('pointermove', e => { if (!drag) return; const t = performance.now(); vel = vel * .6 + (e.clientX - lx) / Math.max(1, t - lt) * .4; lx = e.clientX; lt = t; pos = clamp(p0 - (e.clientX - x0) / PX * STEP); set(pos, true); });
+    let x0 = 0, p0 = 0, lx = 0, lt = 0, vel = 0, drag = false, lock = false;
+    tr.addEventListener('pointerdown', e => { if (e.button) return; cancelAnimationFrame(anim); drag = true; lock = false; rulerBusy = Date.now(); x0 = lx = e.clientX; p0 = pos; lt = performance.now(); vel = 0; });
+    tr.addEventListener('pointermove', e => { if (!drag) return; if (!lock) { if (Math.abs(e.clientX - x0) < 8) return; lock = true; x0 = lx = e.clientX; lt = performance.now(); tr.setPointerCapture(e.pointerId); tr.classList.add('grab'); return; } const t = performance.now(); vel = vel * .6 + (e.clientX - lx) / Math.max(1, t - lt) * .4; lx = e.clientX; lt = t; pos = clamp(p0 - (e.clientX - x0) / PX * STEP); set(pos, true); });
     const up = () => { if (!drag) return; drag = false; tr.classList.remove('grab'); if (performance.now() - lt > 80) vel = 0; if (Math.abs(vel) < .15 || reduceMotion) return finish();
       let v = vel * 16; const fling = () => { v *= .92; pos = clamp(pos - v / PX * STEP); set(pos, true); if (Math.abs(v) > .4) anim = requestAnimationFrame(fling); else finish(); }; fling(); };
     tr.addEventListener('pointerup', up); tr.addEventListener('pointercancel', up);
@@ -647,6 +647,17 @@ function setup() {
   if (!isCal() && !sessionStorage.getItem('dou.calWarned')) setTimeout(calWarn, 450);
 }
 /* ---------- tap a line / wheel on the board → small adjust popover ---------- */
+// −/+ : a tap counts on release, holding repeats; sliding off or scrolling the page never changes a value.
+function holdBtn(b, nudge) {
+  let t, n, held, x0, y0; const d = +b.dataset.d;
+  const stop = () => { clearTimeout(t); b.classList.remove('hold'); };
+  b.addEventListener('pointerdown', e => { e.stopPropagation(); n = 0; held = false; x0 = e.clientX; y0 = e.clientY; b.classList.add('hold');
+    const rep = () => { held = true; n++; nudge(d * (n > 12 ? 4 : 1)); t = setTimeout(rep, n > 4 ? 45 : 110); }; t = setTimeout(rep, 380); });
+  b.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop(); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.addEventListener('click', e => { e.stopPropagation(); if (held) { held = false; return; } nudge(d); });
+}
 const hitAt = (x, y) => { for (let i = boardHits.length - 1; i >= 0; i--) { const h = boardHits[i]; if (x >= h.x1 && x <= h.x2 && y >= h.y1 && y <= h.y2) return h; } return null; };
 function bindBoardTap() {
   const cv = $('#board'), pop = $('#bpop'); let down = null;
@@ -692,13 +703,7 @@ function syncPop() {
       <div class="bp-row"><button class="bp-step" data-d="-1" type="button" aria-label="减少">−</button><button class="bp-val" type="button" title="点一下直接输入"></button><button class="bp-step" data-d="1" type="button" aria-label="增加">+</button></div>
       <div class="bp-quick"></div>`;
     $('.bp-x', pop).onclick = closePop;
-    $$('.bp-step', pop).forEach(b => {
-      let t, n; const nudge = d => { setVal(focusK, board[focusK] + d * c[4]); tuner.pos = board[focusK]; drawRuler(); };
-      const stop = () => { clearTimeout(t); b.classList.remove('hold'); };
-      b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); n = 0; nudge(+b.dataset.d); b.classList.add('hold');
-        const rep = () => { n++; nudge(+b.dataset.d * (n > 12 ? 4 : 1)); t = setTimeout(rep, n > 4 ? 45 : 110); }; t = setTimeout(rep, 380); });
-      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
-    });
+    $$('.bp-step', pop).forEach(b => holdBtn(b, d => { setVal(focusK, board[focusK] + d * CTL_BY[focusK][4]); tuner.pos = board[focusK]; drawRuler(); }));
     $('.bp-val', pop).onclick = () => $('#tBig').click();
     $('.bp-quick', pop).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; setVal(focusK, +b.dataset.v); tuner.pos = board[focusK]; drawRuler(); };
   }
@@ -819,13 +824,14 @@ function bindTuner() {
     const go = () => { const d = target - tuner.pos; if (Math.abs(d) < .002) { tuner.pos = target; commit(); drawRuler(); return; } tuner.pos += d * .3; drawRuler(); tuner.anim = requestAnimationFrame(go); };
     go();
   };
-  let x0 = 0, p0 = 0, lastX = 0, lastT = 0, vel = 0;
+  let x0 = 0, p0 = 0, lastX = 0, lastT = 0, vel = 0, lock = false;
   r.addEventListener('pointerdown', e => {
-    cancelAnimationFrame(tuner.anim); tuner.drag = true; r.setPointerCapture(e.pointerId); r.classList.add('grab');
+    cancelAnimationFrame(tuner.anim); tuner.drag = true; lock = false;
     x0 = lastX = e.clientX; p0 = tuner.pos; lastT = performance.now(); vel = 0;
   });
   r.addEventListener('pointermove', e => {
     if (!tuner.drag) return;
+    if (!lock) { if (Math.abs(e.clientX - x0) < 8) return; lock = true; x0 = lastX = e.clientX; lastT = performance.now(); r.setPointerCapture(e.pointerId); r.classList.add('grab'); return; }
     const now = performance.now(), dt = Math.max(1, now - lastT);
     vel = vel * .6 + ((e.clientX - lastX) / dt) * .4; lastX = e.clientX; lastT = now;
     tuner.pos = clampPos(p0 - (e.clientX - x0) / 10 * step()); drawRuler(); commit();
@@ -843,14 +849,7 @@ function bindTuner() {
   r.addEventListener('keydown', e => { const m = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 }[e.key]; if (!m) return; e.preventDefault(); nudge(m * (e.shiftKey ? 10 : 1)); });
   const nudge = n => { const v = board[focusK] + n * step(); setVal(focusK, v); tuner.pos = board[focusK]; drawRuler(); };
   // −/+ : tap = one step, hold = repeat and speed up.
-  $$('#tDial .t-step').forEach(b => {
-    let t, n;
-    const stop = () => { clearTimeout(t); b.classList.remove('hold'); };
-    b.addEventListener('pointerdown', e => { e.preventDefault(); n = 0; nudge(+b.dataset.d); b.classList.add('hold');
-      const rep = () => { n++; nudge(+b.dataset.d * (n > 12 ? 4 : 1)); t = setTimeout(rep, n > 4 ? 45 : 110); }; t = setTimeout(rep, 380); });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
-    b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nudge(+b.dataset.d); } });
-  });
+  $$('#tDial .t-step').forEach(b => holdBtn(b, nudge));
   $('#tQuick').onclick = e => {
     const s = e.target.closest('[data-sync]');
     if (s) { const other = focusK === 'frontTrack' ? 'rearTrack' : 'frontTrack'; setVal(other, board[focusK]); toast(`${CTL_BY[other][1]}已设为 ${board[focusK]} mm`); return; }
@@ -1030,6 +1029,8 @@ const SRC = {
   rcfGyro: ['RCFans · 陀螺仪安装设置', 'https://www.rcfans.com/thread-1186889-1-1.html'],
   rcfFaq: ['RCFans · 陀螺仪常见问题', 'https://www.rcfans.com/thread-940711-1-1.html'],
   hw: ['好盈电调说明书 · 故障处理', 'https://www.hobbywing.com/uploads/file/20260317/5dca5bc9198a0a0cddac77024ed9df27.pdf'],
+  rcfPos: ['RCFans · 陀螺仪位置引起的抖舵', 'https://rcfans.com/thread-931860-1-1.html'],
+  rcfEpa: ['RCFans · 陀螺仪通道行程和抖舵', 'https://www.rcfans.com/forum.php?mod=viewthread&tid=1044685'],
   bmr: ['BMR-X Pro 1/24 后驱车架介绍', 'https://k.sina.cn/article_1760441023_68ee32bf00100zhnb.html'],
   angle: ['Why Drift Cars Run More Steering Angle', 'https://scarles.co.nz/blogs/news/why-drift-cars-run-more-steering-angle-and-how-to-get-it']
 };
@@ -1050,8 +1051,8 @@ const SYMPTOMS = [
     steps: () => [M('drag', '把电调的拖刹调小', '拖刹大，一松油就等于踩刹车，重量往前跑，车尾就乱了。先调到最小试。'), M('feather', '收油别收到底', '留一点点油门，让后轮一直转着。')] },
   { id: 'pull', t: '直线跑偏', d: '松手自己往一边走', src: ['marcus', 'dyFrame', 'd24'], check: ['左右前轮外倾量一遍，必须一样。会往外倾小的那边跑', '左右拉杆长度一样，前束左右一样', '左右轮距、左右胎是不是一样'],
     steps: () => [M('center', '先装正舵机臂，再调微调', '通电回中以后再装舵机臂，尽量居中。微调只用来修最后一点点，差得多会让一边打不满。')] },
-  { id: 'shake', g: 'e', t: '抖舵', d: '前轮来回抖，松手走 S 形', src: ['dyFrame', 'rcfShake', 'rcfFaq', 'dyGyro'], check: ['拉杆、球头、舵机臂有没有松旷，转向顺不顺', '陀螺仪有没有粘牢，有没有挨着电机', '最近是不是换了壳、收窄了轮距'],
-    steps: () => [M('epa', '重设陀螺仪的左右限位', '最常见的原因。先在遥控器上设好舵机左右行程，再让陀螺仪记住同样的左右限位。动过前悬架也要重设。'), { k: 'gyro', d: -10, why: '限位设好了还抖，再退感度。' }, M('arm', '换短一点的舵机臂', '舵机臂孔位往里挪，舵机多转一点轮子才打满，抖动会小很多。遥控器行程跟着放大。'), { k: 'caster', d: 1, why: '后倾大一点，有车友靠这个压住了抖舵。' }, M('digi', '核对陀螺仪的舵机模式', '数字舵机选数字模式，模拟舵机选模拟模式。选错会吱吱响、发热、一直抖。')] },
+  { id: 'shake', g: 'e', t: '抖舵', d: '前轮来回抖，松手走 S 形', src: ['rcfFaq', 'rcfEpa', 'rcfPos', 'rcfShake', 'rcf24'], check: ['车是不是太轻，尤其是车头', '陀螺仪有没有粘牢，有没有挨着电机', '拉杆、球头、舵机臂有没有松旷，转向顺不顺'],
+    steps: () => [{ k: 'gyro', d: -10, why: '感度太大，陀螺仪修过头，前轮就来回抖。退到刚好不抖。' }, M('gyrolim', '设好陀螺仪自己的左右限位', '陀螺仪反打时不一定听遥控器的行程。限位没设，它会一直顶着打，也容易抖。让它和舵机能打到的位置一样。没有限位功能的，只能退感度。'), M('gyropos', '陀螺仪往车尾挪，重新粘牢', '离前轴太近，舵机一动它就误判，来回修正。粘平、粘紧，离电机远一点。'), M('weight', '车头加一点配重', '车太轻，前轮压不住地，一抖就停不下来。配重贴在前轴附近，左右一样重，一次加一点。'), { k: 'caster', d: 1, why: '后倾大一点，有车友靠这个压住了抖舵。' }, M('digi', '核对舵机模式和供电', '数字舵机选数字模式，模拟舵机选模拟模式。大油门才抖，多半是舵机供电不够。'), M('arm', '换短一点的舵机臂', '舵机臂孔位往里挪，舵机多转一点轮子才打满，抖动会小很多。遥控器行程跟着放大。')] },
   { id: 'rev', g: 'e', t: '陀螺仪帮倒忙', d: '一漂就掉头，越救越转', src: ['rcfGyro', 'rcfFaq'], check: ['拎起车，车尾往左摆，前轮应该自己往左打。往右打就是反了', '遥控器手轮往左，前轮也得往左。不对先改遥控器的舵机反向'],
     steps: () => [M('gyrorev', '把陀螺仪方向反过来', '陀螺仪上有正反开关，或者长按设置键。改完再拎起来摆一次车尾，确认方向对了。'), M('gainwire', '检查感度线插对没有', '单根的感度线一般插接收机 3 或 4 通道。插了这根线，陀螺仪上的旋钮就不管用了，要在遥控器上调。')] },
   { id: 'creep', g: 'e', t: '不给油自己走', d: '扳机没动，车慢慢往前或往后溜', src: ['hw'], check: ['遥控器油门微调是不是没归零', '最近是不是换过遥控器或电调'],
@@ -1063,7 +1064,7 @@ const SYMPTOMS = [
   { id: 'weak', g: 'e', t: '跑着跑着没劲', d: '突然变慢或停住，歇会儿又好', src: ['hw'], check: ['电调指示灯在闪什么颜色，对照说明书看是低压还是过热', '摸一下电机和电调，烫不烫手', '轮子和齿轮用手转，顺不顺'],
     steps: () => [M('volt', '换满电电池，核对低压保护', '电压掉到设定值，电调会自己降功率保护电池。'), M('gear', '换小一齿的电机齿', '齿比太重电机会很烫。换小一齿，起步也更柔。'), M('mesh', '重新调齿轮间隙', '咬太紧会发烫、费电。放一张薄纸进去再锁紧，差不多正好。')] }
 ];
-let trial = store.get('trial', null);
+let trial = store.get('trial', null), symG = '';
 const setTrial = t => { trial = t; store.set('trial', t); };
 const stepWord = s => { if (!s.k) return s.title; const up = s.d > 0; return { frontCamber: up ? '前外倾往 0 靠' : '前外倾再负一点', rearCamber: up ? '后外倾往 0 靠' : '后外倾再负一点', caster: up ? '后倾加大' : '后倾减小', frontToe: up ? '前轮外八减少' : '前轮外八加多', rearToe: up ? '后轮内八加多' : '后轮内八减少', frontRide: up ? '车头升高' : '车头降低', rearRide: up ? '车尾升高' : '车尾降低', gyro: up ? '陀螺仪感度加一点' : '陀螺仪感度退一点', frontTrack: up ? '前轮距加宽' : '前轮距收窄' }[s.k] || TITLES[s.k]; };
 const stepKey = s => s.k ? s.k + Math.sign(s.d) : s.id;
@@ -1080,9 +1081,10 @@ function trialPage() {
   const sym = trial && SYMPTOMS.find(x => x.id === trial.sym);
   const head = `${setupTabs(1)}<h1 class="sr-only">试车</h1>`;
   if (!sym) {
-    app.innerHTML = `${head}<section class="wrap trial">${[['跑起来不对劲', ''], ['电设不对劲', 'e']].map(([h, g]) => `<h2 class="trial-lead">${h}</h2><div class="sym-grid">${SYMPTOMS.filter(x => (x.g || '') === g).map(x => `<button type="button" class="sym" data-sym="${x.id}"><b>${x.t}</b><span>${x.d}</span></button>`).join('')}</div>`).join('')}
+    app.innerHTML = `${head}<section class="wrap trial"><div class="seg sym-seg" role="group" aria-label="哪类问题">${[['', '跑起来不对劲'], ['e', '电设不对劲']].map(([g, h]) => `<button type="button" data-symg="${g}" class="${symG === g ? 'on' : ''}" aria-pressed="${symG === g}">${h}</button>`).join('')}</div><div class="sym-grid">${SYMPTOMS.filter(x => (x.g || '') === symG).map(x => `<button type="button" class="sym" data-sym="${x.id}"><b>${x.t}</b><span>${x.d}</span></button>`).join('')}</div>
       <p class="trial-note">每次只改一项，跑两圈再说。每一步都会自动记下来，不行就改回去。</p>
-      <div class="e-order"><h2>新车第一次设电设，按这个顺序</h2><ol><li><b>电调</b><span>校准油门中位、最大油门、最大刹车。拖刹先调到最小。</span></li><li><b>舵机</b><span>通电回中再装舵机臂。左右行程分别打到快碰到、还没碰到。</span></li><li><b>陀螺仪</b><span>先对方向，再把左右限位设成和舵机一样。</span></li><li><b>感度</b><span>从 50% 开始，跑两圈再加减。</span></li></ol><p>动过前悬架、换过轮距，舵机和陀螺仪都要重设一遍。</p>${srcLinks(['dyFrame', 'rcfGyro', 'hw'])}</div></section>`;
+      ${symG ? `<details class="e-order"><summary>新车第一次设电设，按这个顺序</summary><ol><li><b>电调</b><span>校准油门中位、最大油门、最大刹车。拖刹先调到最小。</span></li><li><b>舵机</b><span>通电回中再装舵机臂。左右行程分别打到快碰到、还没碰到。</span></li><li><b>陀螺仪</b><span>先对方向，再把左右限位设成和舵机一样。</span></li><li><b>感度</b><span>从 50% 开始，跑两圈再加减。</span></li></ol><p>动过前悬架、换过轮距，舵机和陀螺仪都要重设一遍。</p>${srcLinks(['dyFrame', 'rcfGyro', 'hw'])}</details>` : ''}</section>`;
+    $$('[data-symg]').forEach(b => b.onclick = () => { symG = b.dataset.symg; trialPage(); $(`[data-symg="${symG}"]`)?.focus({ preventScroll: true }); });
     $$('[data-sym]').forEach(b => b.onclick = () => { setTrial({ sym: b.dataset.sym, done: [], cur: null, ok: false }); trialPage(); scrollTo({ top: 0, behavior: 'instant' }); });
     return;
   }
