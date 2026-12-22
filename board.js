@@ -253,7 +253,7 @@ function draw(ctx, width, height, scale, values, calibrated, reference, steering
     text('主销后倾 ' + cas + '°', ccx, ccy + R + 15, col, 'center', on ? 12 : 10, on ? 600 : 400)
     text('← 车头', ccx - R * 1.6, ccy - R * 1.2, 'rgba(200,255,217,.35)', 'left', 9)
   }
-  text('点线条或车轮可以直接调', width - 10, height - 22, 'rgba(200,255,217,.4)', 'right', 11)
+  if (!sh) text('点线条或车轮可以直接调', width - 10, height - 22, 'rgba(200,255,217,.4)', 'right', 11)
   text('车头 ↑', cx + 8, 18, 'rgba(0,255,102,.6)', 'left', 11, 500)
   if (reference) {
     var rx0 = 40, ry0 = 64

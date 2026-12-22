@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Dou">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=37">
+<link rel="stylesheet" href="style.css?v=38">
 </head>
 <body>
 <header class="nav" id="nav">
@@ -24,10 +24,8 @@
     <a class="brand" href="#/" aria-label="头蚊字 Dou 首页"><span class="brand-cn">头蚊字</span><span class="brand-d">D</span><span class="brand-ou">ou</span></a>
     <nav class="nav-links" aria-label="主导航">
       <a href="#/library" data-nav="library">车壳库</a>
-      <a href="#/rank" data-nav="rank">点赞榜</a>
       <a href="#/sale" data-nav="sale">在售</a>
       <a href="#/setup" data-nav="setup">调车板</a>
-      <a href="#/saved" data-nav="saved">收藏<b class="badge" id="savedCount" hidden></b></a>
       <a href="#/me" data-nav="me">我的</a>
       <a href="#/submit" data-nav="submit" class="nav-cta">投稿</a>
     </nav>
@@ -40,10 +38,9 @@
 <main id="app" tabindex="-1"></main>
 
 <nav class="tabbar" aria-label="底部导航">
-  <a href="#/" data-nav="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>概览</span></a>
+  <a href="#/" data-nav="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>首页</span></a>
   <a href="#/library" data-nav="library"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>车壳库</span></a>
-  <a href="#/sale" data-nav="sale"><svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg><span>在售</span></a>
-  <a href="#/submit" data-nav="submit"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>投稿</span></a>
+  <a href="#/submit" data-nav="submit" class="tab-add"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>投稿</span></a>
   <a href="#/setup" data-nav="setup"><svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21H3z"/><path d="M13 7l2 2M10 10l2 2M7 13l2 2"/></svg><span>调车板</span></a>
   <a href="#/me" data-nav="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>我的</span></a>
 </nav>
@@ -86,10 +83,10 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=3"></script>
 <script src="data.js?v=4"></script>
-<script src="i18n.js?v=16"></script>
-<script src="board.js?v=6"></script>
+<script src="i18n.js?v=17"></script>
+<script src="board.js?v=7"></script>
 <script src="steering.js?v=1"></script>
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 <script src="fx.js?v=2"></script>
 </body>
 </html>

@@ -129,26 +129,150 @@ function featuredCar() {
   return [...CARS].filter(c => c.weekKey === wk).sort((a, b) => b.week - a.week)[0] || [...CARS].sort((a, b) => b.views - a.views)[0];
 }
 
+
+/* ---------- 我的车 vs 车壳：全站共用的一组尺寸（就是调车板上的轴距、前后轮距） ---------- */
+const MINE = [['wheelbase', 'wb', '轴距', 80, 140], ['frontTrack', 'ft', '前轮距', 55, 105], ['rearTrack', 'rt', '后轮距', 55, 105]];
+const START = { wheelbase: 106, frontTrack: 80, rearTrack: 80 };   // where the rulers rest before the visitor sets their own car
+const FIT_OK = 1.5, FIT_NEAR = 4;                                  // mm; track is judged per side
+const pick3 = o => ({ wheelbase: o.wheelbase, frontTrack: o.frontTrack, rearTrack: o.rearTrack });
+const hasMine = () => !!store.get('mineSet', false) || !!gCar() || MINE.some(([k]) => board[k] !== DEFAULT_BOARD[k]);
+const mine = () => hasMine() ? pick3(board) : null;
+const mm1 = v => Math.round(v * 10) / 10;
+function saveMine(m) {
+  store.set('mineSet', true);
+  MINE.forEach(([k]) => { board[k] = Math.max(CTL_BY[k][2], Math.min(CTL_BY[k][3], mm1(m[k]))); });
+  saveBoard(); paintFits();
+}
+function fitOf(c, m = mine()) {
+  if (!m) return null;
+  if (!c.wb) return { g: 'na', score: 999 };
+  const w = m.wheelbase - c.wb, f = c.ft ? (m.frontTrack - c.ft) / 2 : null, r = c.rt ? (m.rearTrack - c.rt) / 2 : null;
+  const worst = Math.max(Math.abs(w), Math.abs(f || 0), Math.abs(r || 0));
+  return { g: worst <= FIT_OK ? 'ok' : worst <= FIT_NEAR ? 'near' : 'far', w: mm1(w), f: f == null ? null : mm1(f), r: r == null ? null : mm1(r), score: Math.abs(w) * 1.2 + Math.abs(f ?? 1.5) + Math.abs(r ?? 1.5) };
+}
+const FIT_WORD = { ok: '对得上', near: '要微调', far: '差得多', na: '缺轴距，没法比' };
+const wText = w => w === 0 ? '轴距一样' : `轴距${w > 0 ? '长' : '短'} ${Math.abs(w)}`;
+const tText = (l, t) => t === 0 ? `${l}对正` : `${l}${t > 0 ? '凸' : '缩'} ${Math.abs(t)}`;
+// The one or two differences that matter most, e.g. 「轴距短 2.5，后轮凸 3」
+function fitWhy(f) {
+  if (!f || f.g === 'na') return '';
+  const parts = [[Math.abs(f.w), wText(f.w)], [Math.abs(f.f || 0), tText('前轮', f.f || 0)], [Math.abs(f.r || 0), tText('后轮', f.r || 0)]].filter(x => x[0] > FIT_OK).sort((a, b) => b[0] - a[0]);
+  return parts.slice(0, 1).map(x => x[1]).join('，');
+}
+function fitInner(c) { const f = fitOf(c); if (!f) return ''; const why = fitWhy(f); return `<i></i><b>${FIT_WORD[f.g]}</b>${why ? `<span>${why}</span>` : ''}`; }
+const fitTag = c => { const f = fitOf(c); return `<p class="fit${f ? ' g-' + f.g : ''}" data-fit="${esc(c.id)}"${f ? '' : ' hidden'}>${fitInner(c)}</p>`; };
+function paintFits() {
+  $$('[data-fit]').forEach(el => { const c = BY_ID.get(el.dataset.fit); if (!c) return; const f = fitOf(c); el.hidden = !f; el.className = 'fit' + (f ? ' g-' + f.g : ''); el.innerHTML = fitInner(c); });
+}
+
+/* A caliper-style ruler. The dots above the scale are real shells at that size; green ones fit the current car. */
+let rulerBusy = 0;
+function rulerHtml(m) {
+  return MINE.map(([k, , l]) => `<div class="rl" data-rl="${k}"><button class="rl-val" type="button" title="点一下直接输入"><span>${l}</span><b>${m[k]}</b><small>mm</small></button><div class="rl-track" role="slider" tabindex="0" aria-label="${l}"><canvas></canvas><i></i></div></div>`).join('');
+}
+function bindRulers(box, m, onChange) {
+  const PX = 7, STEP = .5, list = [];
+  const redraw = () => list.forEach(x => x.draw());
+  $$('.rl', box).forEach(row => {
+    const [k, ck, label, lo0, hi0] = MINE.find(x => x[0] === row.dataset.rl), lo = Math.min(lo0, m[k]), hi = Math.max(hi0, m[k]);
+    const tr = $('.rl-track', row), cv = $('canvas', tr), val = $('.rl-val', row); let pos = m[k], anim = 0;
+    const clamp = v => Math.max(lo, Math.min(hi, v));
+    const draw = () => {
+      const w = tr.clientWidth, h = tr.clientHeight, d = devicePixelRatio || 1; if (!w) return;
+      if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+      const ctx = cv.getContext('2d'); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, w, h);
+      const mid = w / 2, base = h - 21, X = v => mid + (v - pos) / STEP * PX;
+      const bins = new Map();
+      CARS.forEach(c => { if (!c[ck]) return; const b = Math.round(c[ck]); const x = X(b); if (x < -8 || x > w + 8) return; if (!bins.has(b)) bins.set(b, [0, 0]); const n = bins.get(b); n[fitOf(c, m).g === 'ok' ? 0 : 1]++; });
+      const room = Math.max(1, Math.floor((base - 6) / 5));
+      bins.forEach(([ok, no], b) => { const all = ok + no, k2 = all > room ? room / all : 1, g = ok ? Math.max(1, Math.round(ok * k2)) : 0, tot = Math.min(room, all);
+        for (let i = 0; i < tot; i++) { ctx.fillStyle = i < g ? '#00ff66' : 'rgba(255,255,255,.26)'; ctx.beginPath(); ctx.arc(X(b), base - 5 - i * 5, 1.9, 0, 7); ctx.fill(); } });
+      ctx.font = '500 10.5px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center';
+      for (let v = Math.max(lo, Math.ceil(pos - mid / PX * STEP)); v <= Math.min(hi, pos + mid / PX * STEP); v++) {
+        const x = X(v), ten = v % 10 === 0, five = v % 5 === 0; ctx.fillStyle = `rgba(255,255,255,${ten ? .75 : five ? .5 : .28})`;
+        ctx.fillRect(Math.round(x), base, 1, ten ? 9 : five ? 7 : 4); if (five) { ctx.fillStyle = `rgba(255,255,255,${ten ? .7 : .42})`; ctx.fillText(v, x, h - 1); }
+      }
+    };
+    const set = (v, live) => { v = mm1(Math.round(clamp(v) / STEP) * STEP); tr.setAttribute('aria-valuenow', v); tr.setAttribute('aria-valuetext', v + ' mm'); if (v !== m[k]) { m[k] = v; if (!$('input', val)) $('b', val).textContent = v; redraw(); onChange(m, live); } else draw(); };
+    const settle = () => { cancelAnimationFrame(anim); const go = () => { const d = m[k] - pos; if (Math.abs(d) < .02) { pos = m[k]; draw(); return; } pos += d * .3; draw(); anim = requestAnimationFrame(go); }; go(); };
+    const finish = () => { rulerBusy = 0; settle(); onChange(m, false); };
+    let x0 = 0, p0 = 0, lx = 0, lt = 0, vel = 0, drag = false;
+    tr.addEventListener('pointerdown', e => { if (e.button) return; cancelAnimationFrame(anim); drag = true; rulerBusy = Date.now(); tr.setPointerCapture(e.pointerId); x0 = lx = e.clientX; p0 = pos; lt = performance.now(); vel = 0; tr.classList.add('grab'); });
+    tr.addEventListener('pointermove', e => { if (!drag) return; const t = performance.now(); vel = vel * .6 + (e.clientX - lx) / Math.max(1, t - lt) * .4; lx = e.clientX; lt = t; pos = clamp(p0 - (e.clientX - x0) / PX * STEP); set(pos, true); });
+    const up = () => { if (!drag) return; drag = false; tr.classList.remove('grab'); if (performance.now() - lt > 80) vel = 0; if (Math.abs(vel) < .15 || reduceMotion) return finish();
+      let v = vel * 16; const fling = () => { v *= .92; pos = clamp(pos - v / PX * STEP); set(pos, true); if (Math.abs(v) > .4) anim = requestAnimationFrame(fling); else finish(); }; fling(); };
+    tr.addEventListener('pointerup', up); tr.addEventListener('pointercancel', up);
+    tr.addEventListener('keydown', e => { const n = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 }[e.key]; if (!n) return; e.preventDefault(); set(m[k] + n * STEP, false); settle(); });
+    tr.addEventListener('wheel', e => { if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; e.preventDefault(); cancelAnimationFrame(anim); pos = clamp(pos + e.deltaX / 30); set(pos, true); clearTimeout(tr._t); tr._t = setTimeout(finish, 140); }, { passive: false });
+    val.addEventListener('click', () => { if ($('input', val)) return; const b = $('b', val); b.innerHTML = `<input inputmode="decimal" value="${m[k]}" aria-label="${label}">`; const i = $('input', b); i.focus(); i.select();
+      const done = () => { const v = parseFloat(String(i.value).replace(',', '.')); b.textContent = m[k]; if (isFinite(v)) { set(v, false); settle(); } b.textContent = m[k]; };
+      i.onblur = done; i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') i.blur(); }; });
+    set(m[k]); list.push({ draw });
+  });
+  redraw();
+  const ro = new ResizeObserver(redraw); ro.observe(box);
+}
+function mineDialog(done) {
+  const m = mine() || { ...START }, el = document.createElement('div'); el.className = 'cal auth';
+  el.innerHTML = `<div class="login-card mine-card" role="dialog" aria-modal="true" aria-label="我的车"><h2>我的车有多大</h2><p class="muted">轴距量前后轴心，轮距量左右轮胎外侧。拖尺子，或点数字直接输入。</p>
+    <div class="finder">${rulerHtml(m)}</div><div class="login-btns"><button type="button" class="btn secondary" data-no>取消</button><button type="button" class="btn primary" data-yes>用这组尺寸</button></div></div>`;
+  document.body.appendChild(el); bindRulers($('.finder', el), m, () => {});
+  const close = () => { el.remove(); removeEventListener('keydown', key, true); }, key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  addEventListener('keydown', key, true);
+  el.onclick = e => { if (e.target === el || e.target.closest('[data-no]')) close(); else if (e.target.closest('[data-yes]')) { close(); saveMine(m); toast('记住了，全站都按这组尺寸比'); done?.(); } };
+}
+/* first screen: drag to your car's size, the shells that fit line up below */
+function bindFinder() {
+  const box = $('#finder'); if (!box) return;
+  const m = mine() || { ...START }; let touched = false, t = 0, last = 0;
+  const strip = $('#fitStrip'), els = new Map();
+  const paint = () => {
+    last = performance.now();
+    const all = CARS.map(c => [fitOf(c, m), c]).filter(x => x[0].g !== 'na').sort((a, b) => a[0].score - b[0].score);
+    const ok = all.filter(x => x[0].g === 'ok'), near = all.filter(x => x[0].g === 'near');
+    $('#fitCount').innerHTML = `<b>${ok.length}</b> 款对得上<span>${near.length} 款要微调</span>`;
+    const go = $('#fitGo'); go.textContent = ok.length ? `看这 ${ok.length} 款` : '看最接近的'; go.href = ok.length ? '#/library?fit=1' : '#/library?sort=fit';
+    const show = [...ok, ...near, ...all.filter(x => x[0].g === 'far')].slice(0, 12), ids = new Set(show.map(x => x[1].id));
+    const was = new Map([...els].map(([id, e]) => [id, e.offsetLeft]));
+    els.forEach((e, id) => { if (!ids.has(id)) { e.remove(); els.delete(id); } });
+    show.forEach(([f, c]) => {
+      let e = els.get(c.id); const fresh = !e;
+      if (fresh) { e = document.createElement('a'); e.href = '#/car/' + c.id; e.dataset.car = c.id; e.className = 'fs-item'; e.draggable = false; e.innerHTML = `<span class="card-img">${img(c.thumb, '')}</span><b>${esc(c.name)}</b><em></em>`; els.set(c.id, e); }
+      e.dataset.g = f.g; $('em', e).textContent = f.g === 'ok' ? '对得上' : fitWhy(f);
+      strip.appendChild(e);
+    });
+    if (!reduceMotion) els.forEach((e, id) => { const a = was.get(id), b = e.offsetLeft; if (a == null) { if (was.size) e.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' }); } else if (a !== b) e.animate([{ transform: `translateX(${a - b}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.32,.72,0,1)' }); });
+  };
+  bindRulers(box, m, (_, live) => {
+    touched = true; clearTimeout(t); box.classList.add('used'); if (strip.scrollLeft) strip.scrollLeft = 0;
+    if (performance.now() - last > 110) paint(); else t = setTimeout(paint, 110);
+    if (!live) { clearTimeout(bindFinder.s); bindFinder.s = setTimeout(() => { if (touched) saveMine(m); }, 200); }
+  });
+  $('#fitGo').addEventListener('click', () => { clearTimeout(bindFinder.s); saveMine(m); });
+  paint(); bindShelf(strip);
+}
+
 /* ---------- card ---------- */
 const sub = c => { const s = [c.brand, c.model].filter(v => v !== '其他'); return s.length ? s.map(esc).join(' · ') : '其他'; };
 function card(c, i = 0) {
   return `<article class="card" data-car="${esc(c.id)}" style="--i:${Math.min(i, 16)}" tabindex="0" aria-label="${esc(c.name)}">
     <div class="card-img">${img(c.thumb, c.name)}
-      <div class="card-tags">${c.forSale ? `<span class="pill ${kindOf(c).pill}">${kindOf(c).tag}${c.salePrice != null ? ' ¥' + fmtPrice(c.salePrice) : ''}</span>` : ''}${c.wide ? '<span class="pill glass">宽体</span>' : ''}${c.finished ? '<span class="pill glass">成品图</span>' : ''}</div>
+      <div class="card-tags">${c.forSale ? `<span class="pill ${kindOf(c).pill}">${kindOf(c).tag}${c.salePrice != null ? ' ¥' + fmtPrice(c.salePrice) : ''}</span>` : ''}${c.wide ? '<span class="pill glass">宽体</span>' : ''}</div>
       <button class="save-btn ${saved.has(c.id) ? 'on' : ''}" data-save="${esc(c.id)}" aria-label="${saved.has(c.id) ? '取消收藏' : '收藏'}">${I.bookmark}</button>
     </div>
     <div class="card-body">
       <span class="card-sub">${sub(c)}</span>
       <h3 class="card-title">${esc(c.name)}</h3>
       <div class="card-dims"><div><b>${dim(c.wb)}</b><span>轴距</span></div><div><b>${dim(c.ft)}</b><span>前轮距</span></div><div><b>${dim(c.rt)}</b><span>后轮距</span></div></div>
+      ${fitTag(c)}
       <div class="card-meta"><span class="by">@${esc(c.by)}</span><span class="likes">${I.heart}${likeCount(c)}</span></div>
     </div>
   </article>`;
 }
 function shelf(id, title, sub, inner, link) {
   return `<section class="section reveal"><div class="wrap">
-    <div class="section-head"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>
-      <div class="shelf-btns">${link ? `<a class="btn ghost" href="${link}">查看全部 ${I.arrow}</a>` : ''}<button class="round" data-shelf="${id}" data-dir="-1" aria-label="向左">${I.left}</button><button class="round" data-shelf="${id}" data-dir="1" aria-label="向右">${I.arrow}</button></div></div>
+    <div class="section-head shelf-head"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>
+      <div class="shelf-btns">${link ? `<a class="btn ghost" href="${link}">全部</a>` : ''}<button class="round" data-shelf="${id}" data-dir="-1" aria-label="向左">${I.left}</button><button class="round" data-shelf="${id}" data-dir="1" aria-label="向右">${I.arrow}</button></div></div>
     <div class="shelf" id="${id}">${inner}</div></div></section>`;
 }
 
@@ -169,24 +293,16 @@ let heroCleanup = null;
 function heroFx() {
   heroCleanup?.();
   const hero = $('#hero2'); if (!hero) return;
-  const wall = $('#h2wall'), copy = $('#h2copy'), scrollHint = $('.h2-scroll', hero);
+  const wall = $('#h2wall');
   requestAnimationFrame(() => hero.classList.add('ready'));
   if (reduceMotion) return;
-  let mx = 0, my = 0, tx = 0, ty = 0, raf = 0, alive = true;
-  const onMove = e => { const r = hero.getBoundingClientRect(); mx = (e.clientX - r.left) / r.width - .5; my = (e.clientY - r.top) / r.height - .5; };
+  let raf = 0, alive = true;
   const tick = () => {
     if (!alive) return;
-    tx += (mx - tx) * .06; ty += (my - ty) * .06;
     const p = Math.min(1, Math.max(0, scrollY / (hero.offsetHeight * .9)));
-    wall.style.transform = `translate3d(${tx * -40}px, ${ty * -24 + p * -60}px, 0) rotateX(${26 - p * 14 + ty * 4}deg) rotateZ(${-9 + tx * 3}deg) scale(${1.32 - p * .12})`;
-    wall.style.opacity = String(.62 - p * .4);
-    copy.style.transform = `translate3d(0, ${p * -90}px, 0) scale(${1 - p * .1})`;
-    copy.style.opacity = String(1 - p * 1.3);
-    copy.style.filter = p > .02 ? `blur(${p * 8}px)` : '';
-    if (scrollHint && p > .02) { scrollHint.style.transition = 'opacity .2s'; scrollHint.style.opacity = String(Math.max(0, 1 - p * 4)); } else if (scrollHint) scrollHint.style.opacity = '';
+    wall.style.transform = `translate3d(0, ${p * -60}px, 0) rotateX(${26 - p * 14}deg) rotateZ(-9deg) scale(${1.32 - p * .12})`;
     if (visible) raf = requestAnimationFrame(tick);
   };
-  hero.addEventListener('pointermove', onMove);
   // only spend frames while the hero is on screen; pause the photo-wall marquee too
   let visible = true;
   const io = new IntersectionObserver(([e]) => {
@@ -195,12 +311,10 @@ function heroFx() {
   });
   io.observe(hero);
   raf = requestAnimationFrame(tick);
-  heroCleanup = () => { alive = false; cancelAnimationFrame(raf); io.disconnect(); hero.removeEventListener('pointermove', onMove); heroCleanup = null; };
+  heroCleanup = () => { alive = false; cancelAnimationFrame(raf); io.disconnect(); heroCleanup = null; };
 }
 function home() {
   const f = featuredCar();
-  const totalLikes = CARS.reduce((s, c) => s + c.likes, 0);
-  const totalViews = CARS.reduce((s, c) => s + c.views, 0);
   const contributors = new Set(CARS.map(c => c.byId || c.by)).size;
   const latest = CARS.slice(0, 12);
   const onSale = saleCars().sort((a, b) => b.saleMs - a.saleMs).slice(0, 12);
@@ -209,48 +323,37 @@ function home() {
     return `<a class="model-tile" href="#/library?model=${encodeURIComponent(m)}">${img(cover.thumb, '')}<b>${esc(m)}</b><span>${n} 款车壳</span></a>`;
   }).join('');
   app.innerHTML = `
-  <section class="hero2" id="hero2" aria-label="头蚊字 Dou 车壳库">
-    <div class="h2-stage">
-      <div class="h2-wall" id="h2wall" aria-hidden="true">${heroWall()}</div>
-      <div class="h2-floor" aria-hidden="true"></div>
-      <div class="h2-glow" aria-hidden="true"></div>
-      <div class="h2-shade" aria-hidden="true"></div>
-      <div class="h2-copy" id="h2copy">
-        <p class="h2-eyebrow"><span class="dot"></span>1/24 RC 漂移车壳尺寸库</p>
-        <h1 class="h2-title">${splitChars('这个壳，', '', 0)}<br>${splitChars('能上我的车吗？', '', 4)}</h1>
-        <p class="h2-lead">${CARS.length} 款 1/24 漂移车壳，轴距和前后轮距都是车友拿卡尺量的。买壳前先查一下，别等装上了才发现轮眉对不上。</p>
-        <div class="hero-cta h2-cta"><a class="btn primary" href="#/library">查车壳尺寸</a><a class="btn secondary" href="#/submit">投稿车壳</a><a class="btn ghost" href="#/setup">打开调车板</a></div>
-      </div>
-      <a class="h2-scroll" href="#stats" aria-label="向下滑动"><span></span></a>
+  <section class="hero3" id="hero2" aria-label="找对得上的车壳">
+    <div class="h2-wall" id="h2wall" aria-hidden="true">${heroWall()}</div><div class="h3-shade" aria-hidden="true"></div>
+    <div class="wrap h3-grid">
+      <div class="h3-copy"><h1>这个壳，<br>能上我的车吗？</h1>
+        <p>把尺子拖到你车的尺寸，对得上的壳马上排出来。</p></div>
+      <div class="finder" id="finder">${rulerHtml(mine() || START)}</div>
+      <div class="h3-out"><div class="h3-line"><p id="fitCount" aria-live="polite"></p><a class="btn primary" id="fitGo" href="#/library?fit=1">看车壳</a></div>
+        <div class="shelf fit-strip" id="fitStrip"></div></div>
     </div>
   </section>
-  <section class="wrap" id="stats"><div class="stats reveal">
-      <div class="stat"><b data-count="${CARS.length}">0</b><span>款实测车壳</span></div>
-      <div class="stat"><b data-count="${contributors}">0</b><span>位车友贡献</span></div>
-      <div class="stat"><b data-count="${totalViews}">0</b><span>次浏览</span></div>
-      <div class="stat"><b data-count="${totalLikes}">0</b><span>个点赞</span></div>
-  </div>
-    <p class="visit-strip${siteStats ? ' in' : ''}" id="visitStrip"${siteStats ? '' : ' hidden'}>${visitHTML()}</p></section>
+  <section class="wrap"><p class="stats-line">${contributors} 位车友用卡尺量了 ${CARS.length} 款车壳。<span id="visitStrip"${siteStats ? '' : ' hidden'}>${visitHTML()}</span></p></section>
   <section class="section reveal"><div class="wrap">
     <div class="section-head"><div><h2>本周精选</h2><p>这周被看得最多的一款。</p></div></div>
     <a class="featured" href="#/car/${esc(f.id)}" id="featured">
       <img src="${esc(f.cover)}" alt="${esc(f.name)}">
       <div class="featured-copy">
-        <div><span class="pill">本周 ${f.week || f.views} 次浏览</span><h3>${esc(f.name)}</h3><p class="muted">${esc(f.brand)} · ${esc(f.model)} · @${esc(f.by)}</p></div>
-        <div class="featured-specs"><div><b>${dim(f.wb)}</b><span>轴距 mm</span></div><div><b>${dim(f.ft)}</b><span>前轮距</span></div><div><b>${dim(f.rt)}</b><span>后轮距</span></div></div>
+        <div><span class="wk">本周 ${f.week || f.views} 次浏览</span><h3>${esc(f.name)}</h3><p class="muted">${esc(f.brand)} · ${esc(f.model)} · @${esc(f.by)}</p></div>
+        <div class="featured-specs"><div><b>${dim(f.wb)}</b><span>轴距 mm</span></div><div><b>${dim(f.ft)}</b><span>前轮距</span></div><div><b>${dim(f.rt)}</b><span>后轮距</span></div>${fitTag(f)}</div>
       </div>
     </a>
   </div></section>
   ${shelf('s-latest', '最近收录', '车友刚量完传上来的。', latest.map(card).join(''), '#/library')}
-  ${onSale.length ? shelf('s-sale', '在售与代工', '车友在闲鱼出售的车壳和代工作品，一键跳转闲鱼。', onSale.map(card).join(''), '#/sale')
-    : `<section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>在售与代工</h2><p>车友在闲鱼出售的车壳和代工作品，一键跳转闲鱼。</p></div></div>
+  ${shelf('s-models', '按车型找', '', modelTiles)}
+  ${onSale.length ? shelf('s-sale', '在售与代工', '车友挂在闲鱼上的壳和代工作品。', onSale.map(card).join(''), '#/sale')
+    : `<section class="section reveal"><div class="wrap"><div class="section-head"><div><h2>在售与代工</h2><p>车友挂在闲鱼上的壳和代工作品。</p></div></div>
       <a class="sale-cta" href="#/sale"><span class="pill sale-pill">在售</span><div><b>有壳想出，或者接代工？挂到这里。</b><span>投稿时打开「挂到闲鱼」贴上闲鱼链接，或在自己车壳的详情页点「挂到闲鱼」。</span></div><i>${I.arrow}</i></a></div></section>`}
-  ${shelf('s-models', '按车型找', '从 Silvia 到 Supra，按车系浏览。', modelTiles)}
   <section class="wrap"><div class="cta-band reveal">
     <div><h2>平板放桌上，<br>就是调车台</h2><p>拿尺子校准一次，屏幕按真实毫米画出车轮和车壳轮眉。前束、外倾差多少，摆上去对着看就知道。</p><div class="cta-btns"><a class="btn primary" href="#/setup">打开调车板</a><a class="btn ghost" href="#/tools">调车工具与记录</a></div></div>
     ${miniBoard()}
   </div></section>`;
-  countUp(); bindShelves(); parallax(); heroFx();
+  bindFinder(); bindShelves(); parallax(); heroFx();
 }
 
 function miniBoard() {
@@ -269,64 +372,70 @@ function parseQuery() {
   return Object.fromEntries(new URLSearchParams(q));
 }
 let lib = null;
+const LIB_TABS = [['library', '车壳库'], ['rank', '点赞榜'], ['sale', '在售'], ['saved', '收藏']];
+const libTabs = on => `<nav class="wrap lib-tabs" aria-label="车壳库分栏">${LIB_TABS.map(([k, l]) => `<a href="#/${k}"${k === on ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 function library() {
   const q = parseQuery();
-  lib = { q: q.q || '', brand: q.brand || '全部', model: q.model || '全部', sort: q.sort || 'time', wide: q.wide === '1', sale: q.sale === '1', job: q.job === '1', ranges: {}, showRanges: false };
+  lib = { q: q.q || '', brand: q.brand || '全部', model: q.model || '全部', sort: q.sort || (q.fit === '1' ? 'fit' : 'time'), fit: q.fit === '1' && hasMine(), wide: q.wide === '1', sale: q.sale === '1', job: q.job === '1', ranges: {}, showRanges: false };
   const brandList = [['全部', CARS.length], ...brands()];
-  app.innerHTML = `
-  <section class="wrap lib-head page-enter lib-head-row"><div><h1>车壳库</h1><p>${CARS.length} 款车壳，全部由车友实测。</p></div><a class="btn primary" href="#/submit">＋ 投稿</a></section>
+  const SORTS = [['time', '最新'], ['fit', '最接近我的车'], ['views', '看得最多'], ['likes', '赞最多'], ['wb', '轴距从短到长']];
+  app.innerHTML = `${libTabs('library')}
   <div class="toolbar"><div class="wrap">
     <div class="toolbar-row">
       <label class="search">${I.search}<input id="libSearch" type="search" placeholder="搜索名称、品牌或上传者" value="${esc(lib.q)}" aria-label="搜索车壳"></label>
-      <div class="seg" id="sortSeg" role="tablist"><i></i><button data-sort="time">最新</button><button data-sort="views">最热</button><button data-sort="likes">最多赞</button><button data-sort="wb">轴距</button></div>
-      <button class="filter-btn" id="rangeBtn">${I.sliders} 尺寸</button>
+      <button class="filter-btn" id="rangeBtn" aria-expanded="false" aria-controls="ranges">${I.sliders} 筛选<b hidden></b></button>
     </div>
-    <div class="chips" id="brandChips">${brandList.map(([b, n]) => `<button class="chip" data-brand="${esc(b)}">${esc(b)}<small>${n}</small></button>`).join('')}<button class="chip" data-wide="1">宽体</button><button class="chip chip-sale" data-sale="1">在售</button><button class="chip chip-job" data-job="1">代工</button></div>
-    <div class="chips" id="modelChips">${[['全部', CARS.length], ...models()].map(([m]) => `<button class="chip" data-model="${esc(m)}">${m === '全部' ? '全部车型' : esc(m)}</button>`).join('')}</div>
+    <div class="chips" id="modelChips"><button class="chip chip-fit" data-fitme="1">对得上我的车</button>${[['全部', CARS.length], ...models()].map(([m]) => `<button class="chip" data-model="${esc(m)}">${m === '全部' ? '全部车型' : esc(m)}</button>`).join('')}</div>
     <div class="ranges" id="ranges" hidden>
-      ${[['wb', '轴距'], ['ft', '前轮距'], ['rt', '后轮距']].map(([k, l]) => `<label>${l} (mm)<span class="pair"><input inputmode="decimal" data-range="${k}Min" placeholder="最小"><span class="muted">—</span><input inputmode="decimal" data-range="${k}Max" placeholder="最大"></span></label>`).join('')}
+      <div class="r-block"><h3>品牌</h3><div class="chips wrap-chips" id="brandChips">${brandList.map(([b, n]) => `<button class="chip" data-brand="${esc(b)}">${esc(b)}<small>${n}</small></button>`).join('')}</div></div>
+      <div class="r-block"><h3>只看</h3><div class="chips wrap-chips" id="onlyChips"><button class="chip" data-wide="1">宽体</button><button class="chip" data-sale="1">在售</button><button class="chip" data-job="1">代工</button></div></div>
+      <div class="r-size">${[['wb', '轴距'], ['ft', '前轮距'], ['rt', '后轮距']].map(([k, l]) => `<label>${l}<span class="pair"><input inputmode="decimal" data-range="${k}Min" placeholder="最小" aria-label="${l}最小"><span class="muted">到</span><input inputmode="decimal" data-range="${k}Max" placeholder="最大" aria-label="${l}最大"></span></label>`).join('')}</div>
     </div>
   </div></div>
-  <section class="wrap"><div class="result-line"><span id="resultCount"></span><button id="clearAll" hidden>清除条件</button></div><div class="grid" id="grid"></div></section>`;
+  <section class="wrap"><h1 class="sr-only">车壳库</h1><div class="result-line"><span><span id="resultCount"></span><button id="clearAll" hidden>清除条件</button></span><label class="sort-pick"><span class="sr-only">排序</span><select id="sortSel">${SORTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label></div><div class="mine-line" id="mineLine"></div><div class="grid" id="grid"></div></section>`;
   const search = $('#libSearch');
   let t; search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { lib.q = search.value.trim(); renderGrid(); }, 120); });
-  $('#sortSeg').addEventListener('click', e => { const b = e.target.closest('[data-sort]'); if (b) { lib.sort = b.dataset.sort; renderGrid(); } });
-  $('#brandChips').addEventListener('click', e => {
+  const needMine = go => hasMine() ? go() : mineDialog(go);
+  $('#sortSel').addEventListener('change', e => { const v = e.target.value; if (v === 'fit' && !hasMine()) { e.target.value = lib.sort; return needMine(() => { lib.sort = 'fit'; renderGrid(); }); } lib.sort = v; renderGrid(); });
+  $('#ranges').addEventListener('click', e => {
     const b = e.target.closest('.chip'); if (!b) return;
     if (b.dataset.wide) lib.wide = !lib.wide; else if (b.dataset.sale) lib.sale = !lib.sale; else if (b.dataset.job) lib.job = !lib.job; else lib.brand = b.dataset.brand;
     renderGrid();
   });
-  $('#modelChips').addEventListener('click', e => { const b = e.target.closest('[data-model]'); if (b) { lib.model = b.dataset.model; renderGrid(); } });
-  $('#rangeBtn').addEventListener('click', () => { lib.showRanges = !lib.showRanges; $('#ranges').hidden = !lib.showRanges; });
+  $('#modelChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; if (b.dataset.fitme) return needMine(() => { lib.fit = !lib.fit; if (lib.fit) lib.sort = 'fit'; renderGrid(); }); lib.model = b.dataset.model; renderGrid(); });
+  $('#rangeBtn').addEventListener('click', () => { lib.showRanges = !lib.showRanges; $('#ranges').hidden = !lib.showRanges; $('#rangeBtn').setAttribute('aria-expanded', lib.showRanges); });
+  $('#mineLine').addEventListener('click', e => { if (e.target.closest('button')) mineDialog(() => renderGrid()); });
   $('#ranges').addEventListener('input', e => { const k = e.target.dataset.range; if (!k) return; const v = parseFloat(e.target.value); if (isFinite(v)) lib.ranges[k] = v; else delete lib.ranges[k]; renderGrid(); });
-  $('#clearAll').addEventListener('click', () => { Object.assign(lib, { q: '', brand: '全部', model: '全部', wide: false, sale: false, job: false, ranges: {} }); search.value = ''; $$('#ranges input').forEach(i => i.value = ''); renderGrid(); });
+  $('#clearAll').addEventListener('click', () => { Object.assign(lib, { q: '', brand: '全部', model: '全部', fit: false, wide: false, sale: false, job: false, ranges: {} }); search.value = ''; $$('#ranges input').forEach(i => i.value = ''); renderGrid(); });
   renderGrid(true);
 }
 function filterCars(f) {
   const q = f.q.toLowerCase();
-  let list = CARS.filter(c => (f.brand === '全部' || c.brand === f.brand) && (f.model === '全部' || c.model === f.model) && (!f.wide || c.wide) && (!f.sale || (c.forSale && c.saleKind !== 'commission')) && (!f.job || (c.forSale && c.saleKind === 'commission')) &&
+  let list = CARS.filter(c => (f.brand === '全部' || c.brand === f.brand) && (f.model === '全部' || c.model === f.model) && (!f.fit || fitOf(c)?.g === 'ok') && (!f.wide || c.wide) && (!f.sale || (c.forSale && c.saleKind !== 'commission')) && (!f.job || (c.forSale && c.saleKind === 'commission')) &&
     (!q || [c.name, c.brand, c.model, c.by, c.note].join(' ').toLowerCase().includes(q)));
   for (const [k, v] of Object.entries(f.ranges)) {
     const key = k.slice(0, 2), max = k.endsWith('Max');
     list = list.filter(c => c[key] != null && (max ? c[key] <= v : c[key] >= v));
   }
-  const s = { time: (a, b) => b.time - a.time, views: (a, b) => b.views - a.views, likes: (a, b) => likeCount(b) - likeCount(a), wb: (a, b) => (a.wb ?? 999) - (b.wb ?? 999) }[f.sort];
-  return list.sort(s);
+  const m = mine(), s = { fit: (a, b) => m ? fitOf(a, m).score - fitOf(b, m).score : b.time - a.time, time: (a, b) => b.time - a.time, views: (a, b) => b.views - a.views, likes: (a, b) => likeCount(b) - likeCount(a), wb: (a, b) => (a.wb ?? 999) - (b.wb ?? 999) }[f.sort];
+  return list.sort(s || ((a, b) => b.time - a.time));
 }
 function renderGrid(first) {
   const list = filterCars(lib);
-  $$('#sortSeg button').forEach(b => b.classList.toggle('on', b.dataset.sort === lib.sort));
-  moveSeg($('#sortSeg'));
-  $$('#brandChips .chip').forEach(b => b.classList.toggle('on', b.dataset.wide ? lib.wide : b.dataset.sale ? lib.sale : b.dataset.job ? lib.job : b.dataset.brand === lib.brand));
-  $$('#modelChips .chip').forEach(b => b.classList.toggle('on', b.dataset.model === lib.model));
-  const active = lib.q || lib.brand !== '全部' || lib.model !== '全部' || lib.wide || lib.sale || lib.job || Object.keys(lib.ranges).length;
-  $('#rangeBtn').classList.toggle('on', Object.keys(lib.ranges).length > 0);
+  $('#sortSel').value = lib.sort;
+  $$('#ranges .chip').forEach(b => { const on = b.dataset.wide ? lib.wide : b.dataset.sale ? lib.sale : b.dataset.job ? lib.job : b.dataset.brand === lib.brand; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $$('#modelChips .chip').forEach(b => { const on = b.dataset.fitme ? lib.fit : b.dataset.model === lib.model; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const nHidden = (lib.brand !== '全部') + lib.wide + lib.sale + lib.job + Object.keys(lib.ranges).length;
+  const active = lib.q || lib.model !== '全部' || lib.fit || nHidden, m = mine();
+  const nb = $('#rangeBtn b'); nb.hidden = !nHidden; nb.textContent = nHidden; $('#rangeBtn').classList.toggle('on', nHidden > 0);
+  $('#mineLine').innerHTML = m ? `<span>我的车：轴距 <b>${m.wheelbase}</b>，前 <b>${m.frontTrack}</b>，后 <b>${m.rearTrack}</b></span><button type="button">改尺寸</button>` : `<span>填你车的尺寸，看每款合不合</span><button type="button">填尺寸</button>`;
   $('#clearAll').hidden = !active;
   $('#resultCount').textContent = active ? `找到 ${list.length} 款` : `全部 ${list.length} 款`;
-  $('#grid').innerHTML = list.length ? list.map(card).join('') : `<div class="empty" style="grid-column:1/-1"><b>没有找到匹配的车壳。</b>换个关键词，或者放宽尺寸范围试试。</div>`;
+  $('#grid').innerHTML = list.length ? list.map(card).join('') : `<div class="empty" style="grid-column:1/-1">${lib.fit ? '<b>没有完全对得上的。</b>底盘轴距能调几毫米的话，看看最接近的。<br><br><button class="btn primary" id="nearGo">看最接近的</button>' : '<b>没有找到匹配的车壳。</b>换个关键词，或者放宽尺寸范围试试。'}</div>`;
+  if ($('#nearGo')) $('#nearGo').onclick = () => { lib.fit = false; lib.sort = 'fit'; renderGrid(); };
   const params = new URLSearchParams();
   if (lib.q) params.set('q', lib.q); if (lib.brand !== '全部') params.set('brand', lib.brand); if (lib.model !== '全部') params.set('model', lib.model);
-  if (lib.sort !== 'time') params.set('sort', lib.sort); if (lib.wide) params.set('wide', '1'); if (lib.sale) params.set('sale', '1'); if (lib.job) params.set('job', '1');
+  if (lib.fit) params.set('fit', '1'); if (lib.sort !== 'time' && !(lib.fit && lib.sort === 'fit')) params.set('sort', lib.sort); if (lib.wide) params.set('wide', '1'); if (lib.sale) params.set('sale', '1'); if (lib.job) params.set('job', '1');
   const h = '#/library' + (params.toString() ? '?' + params : '');
   if (!first && location.hash !== h) { history.replaceState(null, '', h); lastPage = h; currentPage = h; }
 }
@@ -346,7 +455,7 @@ function rank() {
   const top = list.slice(0, 3);
   const val = v => weekly ? `<svg viewBox="0 0 24 24" class="eye"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>${v}` : `${I.heart}${v}`;
   app.innerHTML = `
-  <section class="wrap lib-head page-enter lib-head-row"><div><h1>${weekly ? '本周榜' : '点赞榜'}</h1><p>${weekly ? '这周被看得最多的车壳（每周一零点按北京时间重新计算）。' : '车友们最喜欢的车壳。'}</p></div>
+  ${libTabs('rank')}<section class="wrap sub-head"><h1 class="sr-only">点赞榜</h1><p>${weekly ? '这周被看得最多的车壳，每周一零点重新算。' : '车友点赞最多的车壳。'}</p>
     <div class="seg" id="rankSeg"><i></i><button data-r="likes">点赞总榜</button><button data-r="week">本周浏览</button></div></section>
   <section class="wrap">
     ${list.length ? `<div class="podium">${top.map((x, i) => `<div class="p${i + 1} reveal" style="position:relative"><span class="medal">${i + 1}</span>${card(x.c)}</div>`).join('')}</div>
@@ -369,7 +478,7 @@ function salePage() {
     ? '<b>还没有在售的车壳。</b>投稿时打开「挂到闲鱼」选「在售」并贴上闲鱼链接；已经发过的车壳，在详情页点「挂到闲鱼」。'
     : '<b>还没有代工展示。</b>投稿时打开「挂到闲鱼」选「代工展示」并贴上你的闲鱼代工链接；已经发过的作品，在详情页点「挂到闲鱼」。';
   app.innerHTML = `
-  <section class="wrap lib-head page-enter lib-head-row"><div><h1>${tab === 'sale' ? '在售专区' : '代工专区'}</h1><p>${intro}</p></div><a class="btn primary" href="#/submit">${I.tag} ${tab === 'sale' ? '我也要卖' : '我也接代工'}</a></section>
+  ${libTabs('sale')}<section class="wrap sub-head"><h1 class="sr-only">在售</h1><p>${intro}</p><a class="btn secondary small" href="#/submit">${tab === 'sale' ? '我也要卖' : '我也接代工'}</a></section>
   <div class="wrap sale-tabs" role="tablist"><a role="tab" href="#/sale" class="${tab === 'sale' ? 'on' : ''}" aria-selected="${tab === 'sale'}">在售<small>${nSale}</small></a><a role="tab" href="#/sale?tab=commission" class="${tab === 'commission' ? 'on' : ''}" aria-selected="${tab === 'commission'}">代工专区<small>${nJob}</small></a></div>
   ${all.length ? `<div class="toolbar"><div class="wrap"><div class="toolbar-row"><div class="seg" id="saleSeg"><i></i><button data-s="time">最新上架</button><button data-s="low">价格从低到高</button><button data-s="high">价格从高到低</button></div></div></div></div>` : ''}
   <section class="wrap" style="margin-top:24px">${list.length ? `<div class="grid">${list.map(card).join('')}</div>` : `<div class="empty">${empty}<br><br><a class="btn primary" href="#/submit">去投稿</a></div>`}
@@ -381,7 +490,7 @@ function salePage() {
 function savedPage() {
   const list = CARS.filter(c => saved.has(c.id));
   app.innerHTML = `
-  <section class="wrap lib-head page-enter"><h1>收藏</h1><p>${list.length ? `你收藏了 ${list.length} 款车壳。收藏保存在这台设备的浏览器里。` : '收藏保存在这台设备的浏览器里。'}</p></section>
+  ${libTabs('saved')}<section class="wrap sub-head"><h1 class="sr-only">收藏</h1><p>${list.length ? `你收藏了 ${list.length} 款车壳。收藏保存在这台设备的浏览器里。` : '收藏保存在这台设备的浏览器里。'}</p></section>
   <section class="wrap" style="margin-top:30px">${list.length ? `<div class="grid">${list.map(card).join('')}</div>` : `<div class="empty"><b>还没有收藏。</b>在车壳卡片右上角点一下书签就能收藏。<br><br><a class="btn primary" href="#/library">去车壳库看看</a></div>`}</section>`;
 }
 
@@ -449,7 +558,7 @@ function setup() {
   const q = parseQuery();
   if (q.car && BY_ID.has(q.car)) loadCarToBoard(BY_ID.get(q.car), false);
   app.innerHTML = `
-  <section class="wrap bench-head page-enter"><div><h1>电子调车板</h1><p>点一个参数，拖动下面的刻度尺，画板上的车轮马上跟着动。校准后就是 1:1 真实毫米。</p></div>
+  <section class="wrap bench-head page-enter"><div><h1>电子调车板</h1><p>点画板上的线或轮子就能调。校准后是 1:1 真实毫米。</p></div>
     <a class="btn secondary" href="#/tools">调车工具与记录 ${I.arrow}</a></section>
   <section class="wrap bench tbench">
     <div class="tuner">
@@ -483,7 +592,7 @@ function setup() {
     <div id="tuneBody"></div>
   </section>`;
   $('#tGrid').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { closePop(); selectParam(b.dataset.k, true); } };
-  $('#resetBoard').onclick = () => { board = { ...DEFAULT_BOARD }; boardCar = null; saveBoard(); syncTuner(); toast('已恢复默认'); };
+  $('#resetBoard').onclick = () => { store.set('mineSet', false); board = { ...DEFAULT_BOARD }; boardCar = null; saveBoard(); syncTuner(); toast('已恢复默认'); };
   $('#pickCar').onclick = () => openSpot('pick');
   $('#calBtn').onclick = calibrate;
   $('#boardStatus').onclick = () => { if (!isCal()) calibrate(); };
@@ -591,7 +700,7 @@ function setVal(k, v, quiet) {
   const c = CTL_BY[k]; if (!c) return false;
   v = Math.round(Math.max(c[2], Math.min(c[3], v)) * 10) / 10;
   if (v === board[k]) return true;
-  board[k] = v; saveBoard();
+  board[k] = v; if (c[5] === 'mm') store.set('mineSet', true); saveBoard();
   if (!quiet && k === focusK && !tuner.drag) tuner.pos = v;
   syncTuner();
   return true;
@@ -817,12 +926,13 @@ function actBadge() {
 }
 function activitySection() {
   if (!remote) return '';
-  return `<section class="wrap me-section reveal" id="actSec"><div class="section-head"><div><h2>消息</h2><p>别人在你的车壳下评论、点赞，或者在你评论过的车壳下回复，都会出现在这里。</p></div></div><div class="act-list" id="actList"><p class="muted">加载中…</p></div></section>`;
+  return `<section class="wrap me-section" id="actSec" hidden><div class="section-head"><div><h2>消息</h2></div></div><div class="act-list" id="actList"><p class="muted">加载中…</p></div></section>`;
 }
 function renderActivity() {
   const box = $('#actList'); if (!box) return;
   if (!actLoaded) return;
   const list = activity.slice(0, 30);
+  $('#actSec').hidden = !list.length;
   box.innerHTML = list.length ? list.map(a => {
     const c = BY_ID.get(a.car_id), fresh = a.ms > seenAct;
     const who = a.kind === 'like' ? `<span class="act-heart">${I.heart}</span>` : avatarHtml(a.avatar, a.nickname, 'act-av');
@@ -987,20 +1097,35 @@ function calibrate() {
 /* ---------- detail sheet ---------- */
 const sheet = $('#sheet');
 let sheetOpen = false;
-function topView(c) {
+function topView(c, m) {
   const wb = c.wb || 100, ft = c.ft || 80, rt = c.rt || 80, len = c.len || wb + 80;
-  const bodyW = Math.max(ft, rt) + 8, W = bodyW + 70, H = len + 50;
-  const fy = -wb / 2, ry = wb / 2, front = -len / 2;
-  const body = `M${-bodyW / 2 + 14} ${front} Q0 ${front - 6} ${bodyW / 2 - 14} ${front} Q${bodyW / 2} ${front + 4} ${bodyW / 2} ${front + 26} L${bodyW / 2} ${len / 2 - 14} Q${bodyW / 2} ${len / 2} ${bodyW / 2 - 12} ${len / 2} L${-bodyW / 2 + 12} ${len / 2} Q${-bodyW / 2} ${len / 2} ${-bodyW / 2} ${len / 2 - 14} L${-bodyW / 2} ${front + 26} Q${-bodyW / 2} ${front + 4} ${-bodyW / 2 + 14} ${front}Z`;
-  const wheel = (x, y) => `<rect x="${x - 5}" y="${y - 12}" width="10" height="24" rx="3" fill="#f5f5f7"/>`;
+  const bodyW = Math.max(ft, rt) + 8, W = Math.max(bodyW, m ? Math.max(m.frontTrack, m.rearTrack) + 12 : 0) + 64, H = len + 30;
+  const fy = -wb / 2, ry = wb / 2, front = -len / 2, w2 = bodyW / 2, l2 = len / 2;
+  const body = `M${-w2 + 16} ${front} Q0 ${front - 7} ${w2 - 16} ${front} Q${w2 - 2} ${front + 3} ${w2} ${front + 26} L${w2 - 3} -4 L${w2} ${ry - 20} L${w2} ${l2 - 14} Q${w2 - 1} ${l2} ${w2 - 13} ${l2} L${-w2 + 13} ${l2} Q${-w2 + 1} ${l2} ${-w2} ${l2 - 14} L${-w2} ${ry - 20} L${-w2 + 3} -4 L${-w2} ${front + 26} Q${-w2 + 2} ${front + 3} ${-w2 + 16} ${front}Z`;
+  const arch = (x, y) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => `M${x + a * 7 - a * 4} ${y + b * 16}H${x + a * 7}V${y + b * 16 - b * 5}`).join('');
+  const arches = [[-ft / 2, fy], [ft / 2, fy], [-rt / 2, ry], [rt / 2, ry]].map(p => arch(...p)).join('');
+  const f = m && fitOf(c, m), col = (a) => a == null ? '#f5f5f7' : Math.abs(a) <= FIT_OK ? '#00ff66' : Math.abs(a) <= FIT_NEAR ? '#ffc66d' : '#8e8e93';
+  const tire = (x, y, k) => `<rect x="${x - 5}" y="${y - 14}" width="10" height="28" rx="3" fill="${k}" fill-opacity="${m ? .85 : 1}"/>`;
+  const wh = m ? [[-m.frontTrack / 2, -m.wheelbase / 2, f.f], [m.frontTrack / 2, -m.wheelbase / 2, f.f], [-m.rearTrack / 2, m.wheelbase / 2, f.r], [m.rearTrack / 2, m.wheelbase / 2, f.r]].map(([x, y, d]) => tire(x, y, col(d == null ? f.w : Math.max(Math.abs(d), Math.abs(f.w))))).join('')
+    : [[-ft / 2, fy], [ft / 2, fy], [-rt / 2, ry], [rt / 2, ry]].map(([x, y]) => tire(x, y, '#f5f5f7')).join('');
   return `<svg class="topview" viewBox="${-W / 2} ${-H / 2} ${W} ${H}" role="img" aria-label="俯视尺寸示意">
-    <path d="${body}" fill="rgba(0,255,102,.06)" stroke="#00ff66" stroke-width="1" class="draw"/>
-    ${wheel(-ft / 2, fy)}${wheel(ft / 2, fy)}${wheel(-rt / 2, ry)}${wheel(rt / 2, ry)}
-    <g stroke="#6e6e73" stroke-width=".6"><path d="M${-ft / 2} ${fy}H${ft / 2}M${-rt / 2} ${ry}H${rt / 2}"/><path d="M${bodyW / 2 + 14} ${fy}V${ry}M${bodyW / 2 + 10} ${fy}h8M${bodyW / 2 + 10} ${ry}h8"/>${c.len ? `<path d="M${-bodyW / 2 - 14} ${front}V${len / 2}M${-bodyW / 2 - 18} ${front}h8M${-bodyW / 2 - 18} ${len / 2}h8"/>` : ''}</g>
-    <text x="0" y="${fy - 16}" text-anchor="middle">${dim(c.ft)}</text><text x="0" y="${ry + 24}" text-anchor="middle">${dim(c.rt)}</text>
-    <text x="${bodyW / 2 + 18}" y="3">${dim(c.wb)}</text>${c.len ? `<text x="${-bodyW / 2 - 18}" y="3" text-anchor="end">${c.len}</text>` : ''}
-    <text x="0" y="${front - 10}" text-anchor="middle" fill="#00ff66">车头 ↑</text>
+    <path d="${body}" fill="rgba(255,255,255,.035)" stroke="rgba(255,255,255,.38)" stroke-width="1"/>
+    ${wh}<path d="${arches}" stroke="#f5f5f7" stroke-width="1.2"/>
+    <g stroke="rgba(255,255,255,.45)" stroke-width=".7"><path d="M${-ft / 2} ${fy}H${ft / 2}M${-rt / 2} ${ry}H${rt / 2}"/><path d="M${w2 + 11} ${fy}V${ry}M${w2 + 8} ${fy}h6M${w2 + 8} ${ry}h6"/></g>
+    <text x="0" y="${fy - 5}" text-anchor="middle">${dim(c.ft)}</text><text x="0" y="${ry - 5}" text-anchor="middle">${dim(c.rt)}</text><text x="${w2 + 16}" y="3">${dim(c.wb)}</text>
   </svg>`;
+}
+/* does this shell fit my car? verdict + three difference gauges + top view */
+function fitPanel(c) {
+  const m = mine(), f = fitOf(c, m);
+  if (!m) return `<div class="fitp none"><div class="fitp-main"><h3>能上你的车吗？</h3><p>填一次你车的轴距和轮距，这里直接告诉你差几毫米。</p><button class="btn primary" data-mine>填我的车尺寸</button></div><div class="fitp-view">${topView(c)}</div></div>`;
+  const row = (l, d, txt) => `<div class="fg"><span>${l}</span><div class="fg-bar"><i style="left:${d == null ? 50 : 50 + Math.max(-1, Math.min(1, d / 8)) * 48}%" class="${d == null ? 'na' : Math.abs(d) <= FIT_OK ? 'ok' : Math.abs(d) <= FIT_NEAR ? 'near' : 'far'}"></i></div><b>${txt}</b></div>`;
+  const side = d => d == null ? '没数据' : d === 0 ? '对正' : `每边${d > 0 ? '凸' : '缩'} ${Math.abs(d)}`;
+  const say = { ok: '对得上你的车', near: '要微调才对得上', far: '和你的车差得多', na: '这款缺轴距，没法比' }[f.g];
+  return `<div class="fitp g-${f.g}"><div class="fitp-main"><h3>${say}</h3>
+    ${f.g === 'na' ? '' : `<div class="fgs">${row('轴距', f.w, f.w === 0 ? '一样' : `你的车${f.w > 0 ? '长' : '短'} ${Math.abs(f.w)}`)}${row('前轮', f.f, side(f.f))}${row('后轮', f.r, side(f.r))}</div>`}
+    <p class="fitp-note">单位 mm，按你的车 ${m.wheelbase} / ${m.frontTrack} / ${m.rearTrack} 比，差 ${FIT_OK} 以内算对得上。只是尺寸参考，装之前请实物核对。</p><button class="link-btn" data-mine>改我的车尺寸</button></div>
+    <div class="fitp-view">${topView(c, m)}<p><i class="k1"></i>车壳轮眉 <i class="k2"></i>你的车轮</p></div></div>`;
 }
 /* ---------- similar shells ---------- */
 function similarCars(c, n = 10) {
@@ -1143,39 +1268,43 @@ async function setSale(id, on, url = '', price = null, kind = 'sale') {
   if (sheetOpen && route().name === 'car') { const sc = $('.sheet-body'), st = sc.scrollTop; openDetail(id); sc.scrollTop = st; }
   return true;
 }
+let openFrom = null;   // the card picture that was tapped: it grows into the detail photo
 function openDetail(id) {
+  const from = openFrom; openFrom = null;
+  if (from && from.isConnected && !sheetOpen && document.startViewTransition && !reduceMotion) {
+    const root = document.documentElement; root.classList.add('vt-car'); sheet.classList.add('instant'); from.style.viewTransitionName = 'carpic';
+    const vt = document.startViewTransition(() => { from.style.viewTransitionName = ''; showDetail(id); const g = $('#gallery figure'); if (g) g.style.viewTransitionName = 'carpic'; });
+    [vt.ready, vt.updateCallbackDone].forEach(p => p.catch(() => {}));
+    vt.finished.catch(() => {}).then(() => { root.classList.remove('vt-car'); sheet.classList.remove('instant'); const g = $('#gallery figure'); if (g) g.style.viewTransitionName = ''; });
+    return;
+  }
+  showDetail(id);
+}
+function showDetail(id) {
   const c = BY_ID.get(id); if (!c) { toast('这款车壳不存在'); return closeDetail(); }
   const imgs = [c.cover, c.finished, c.scan, ...c.parts].filter(Boolean);
   const labels = [['封面', c.cover], ['成品照片', c.finished], ['宽体扫描图', c.scan]].filter(x => x[1]).map(x => x[0]).concat(c.parts.map((_, i) => `板件 ${i + 1}`));
   const related = similarCars(c, 10);
   $('#sheetBody').innerHTML = `
-    <div class="d-hero"><div class="d-gallery" id="gallery">${imgs.map((s, i) => `<figure data-lb="${i}"><img src="${esc(s)}" alt="${esc(c.name)} ${labels[i]}" ${i ? 'loading="lazy"' : ''}><figcaption><span class="pill glass">${labels[i]}</span></figcaption></figure>`).join('')}</div>
+    <div class="d-hero"><div class="d-gallery" id="gallery">${imgs.map((s, i) => `<figure data-lb="${i}"${i ? '' : ` style="background-image:url('${esc(c.thumb)}')"`}><img src="${esc(s)}" alt="${esc(c.name)} ${labels[i]}" ${i ? 'loading="lazy"' : ''}><figcaption><span class="pill glass">${labels[i]}</span></figcaption></figure>`).join('')}</div>
       ${imgs.length > 1 ? `<div class="d-dots">${imgs.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</div>
     <div class="d-content">
-      <div class="d-title"><div><span class="eyebrow">${esc(c.brand)} · ${esc(c.model)} · ${esc(c.scale)}${c.wide ? ' · 宽体' : ''}</span><h2>${esc(c.name)}</h2>
-        <a class="d-by" href="#/u/${encodeURIComponent(c.byId || c.by)}">${avatarHtml(c.avatar, c.by)}<span><b>@${esc(c.by)}</b> · ${fmtDate(c.time)} · ${c.views} 次浏览</span></a></div>
+      <div class="d-title"><div><h2>${esc(c.name)}</h2><p class="d-kind">${[c.brand, c.model].filter(v => v !== '其他').map(esc).concat(c.wide ? '宽体' : []).join('，') || '其他'}</p></div>
         <div class="d-actions">
-          <button class="btn secondary ${liked.has(id) ? 'liked' : ''}" data-like="${esc(id)}">${I.heart}<span>${likeCount(c)}</span></button>
-          <button class="btn secondary ${saved.has(id) ? 'saved' : ''}" data-save="${esc(id)}">${I.bookmark}<span>${saved.has(id) ? '已收藏' : '收藏'}</span></button>
-          <button class="btn secondary" data-compare="${esc(id)}">${I.compare}<span>${compare.includes(id) ? '已在对比' : '加入对比'}</span></button>
-          <button class="btn secondary" data-share="${esc(id)}" aria-label="复制链接">${I.share}</button>
-          ${isAdmin ? `<button class="btn secondary admin-only" data-hide-car="${esc(id)}">隐藏车壳</button>` : ''}
-          ${remote && (myCars.has(id) || isAdmin) ? `<button class="btn secondary danger" data-del-car="${esc(id)}">删除${isAdmin && !myCars.has(id) ? '车壳' : '我的投稿'}</button>` : ''}
+          <button class="btn secondary ic ${liked.has(id) ? 'liked' : ''}" data-like="${esc(id)}" aria-label="点赞">${I.heart}<span>${likeCount(c)}</span></button>
+          <button class="btn secondary ic ${saved.has(id) ? 'saved' : ''}" data-save="${esc(id)}">${I.bookmark}<span>${saved.has(id) ? '已收藏' : '收藏'}</span></button>
+          <button class="btn secondary ic" data-compare="${esc(id)}">${I.compare}<span>${compare.includes(id) ? '已在对比' : '加入对比'}</span></button>
+          <button class="btn secondary ic" data-share="${esc(id)}">${I.share}<span>分享</span></button>
+          <button class="btn primary" data-board="${esc(id)}">叠到调车板</button>
         </div></div>
-      <div class="d-specs">
-        <div><b>${dim(c.wb)}<small>mm</small></b><span>轴距</span></div><div><b>${dim(c.ft)}<small>mm</small></b><span>前轮距</span></div>
-        <div><b>${dim(c.rt)}<small>mm</small></b><span>后轮距</span></div><div><b>${dim(c.len)}<small>${c.len ? 'mm' : ''}</small></b><span>车身长度</span></div>
-      </div>
+      <div class="d-specs">${[['轴距', c.wb], ['前轮距', c.ft], ['后轮距', c.rt], ['车身长度', c.len]].filter(x => x[1]).map(([l, v]) => `<div><b>${v}<small>mm</small></b><span>${l}</span></div>`).join('') || '<div><span>这款还没有尺寸数据</span></div>'}</div>
+      <div id="fitPanel">${fitPanel(c)}</div>
       ${salePanel(c)}
-      <div class="d-grid">
-        <div class="panel"><h3>俯视尺寸</h3><p class="muted">按实测数据等比绘制，轮距按轮眉位置测量。</p>${topView(c)}</div>
-        <div class="panel" style="display:flex;flex-direction:column;justify-content:space-between;gap:20px">
-          <div><h3>上调车板对照</h3><p class="muted">把这款车壳的轮眉位置叠加到电子调车板上，和你的底盘车轮对照，看轴距、轮距差多少。</p></div>
-          <button class="btn primary" data-board="${esc(id)}">${I.ruler} 叠加到调车板</button>
-          ${c.note ? `<div><h3 style="font-size:17px">备注</h3><p class="note" style="margin-top:8px;padding:0;background:none">${esc(c.note)}</p></div>` : ''}
-          ${c.wideLink ? `<div><h3 style="font-size:17px;margin-bottom:8px">宽体套件来源</h3><div class="linkrow" style="background:var(--card2)"><span>${esc(c.wideLink)}</span><button class="btn small secondary" data-copy="${esc(c.wideLink)}">复制</button></div></div>` : ''}
-        </div>
-      </div>
+      ${c.note || c.wideLink ? `<div class="panel d-extra">
+          ${c.note ? `<div><h3>备注</h3><p>${esc(c.note)}</p></div>` : ''}
+          ${c.wideLink ? `<div><h3>宽体套件来源</h3><div class="linkrow"><span>${esc(c.wideLink)}</span><button class="btn small secondary" data-copy="${esc(c.wideLink)}">复制</button></div></div>` : ''}</div>` : ''}
+      <a class="d-by" href="#/u/${encodeURIComponent(c.byId || c.by)}">${avatarHtml(c.avatar, c.by)}<span><b>@${esc(c.by)}</b> 量的，${fmtDate(c.time)}，${c.views} 次浏览</span></a>
+      ${isAdmin || (remote && myCars.has(id)) ? `<div class="d-manage">${isAdmin ? `<button class="btn small secondary" data-hide-car="${esc(id)}">隐藏车壳</button>` : ''}${remote ? `<button class="btn small secondary danger" data-del-car="${esc(id)}">删除${isAdmin && !myCars.has(id) ? '车壳' : '我的投稿'}</button>` : ''}</div>` : ''}
       <div class="d-section" id="commentsBox"><h3>车友评论 <span class="muted" id="cmCount" style="font-size:17px;font-weight:500"></span></h3>
         ${!sb ? '' : !loggedIn() ? loginGate('登录后就能评论') : `<form class="composer" id="composer"><p class="composer-as">以 <b>${esc(myName())}</b> 的身份评论</p><div class="composer-row"><textarea id="cmText" maxlength="300" rows="1" placeholder="说点什么…" aria-label="评论内容" required></textarea><button class="btn primary small" type="submit">发送</button></div></form>`}
         <div class="comments" id="cmList"></div></div>
@@ -1191,6 +1320,7 @@ function openDetail(id) {
   renderComments(id, COMMENTS.filter(x => x.car === id));
   loadComments(id);
   bindComposer(id);
+  store.set('seenCars', store.get('seenCars', 0) + 1);
   if (remote && !viewed.has(id)) { viewed.add(id); sb.rpc('cs_view', { p_car: id }).then(() => {}); }
 }
 function closeDetail() {
@@ -1198,6 +1328,7 @@ function closeDetail() {
   sheet.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true'); document.body.classList.remove('locked'); sheetOpen = false;
   if (route().name === 'car') history.replaceState(null, '', lastPage || '#/');
   setTimeout(() => { if (!sheetOpen) $('#sheetBody').innerHTML = ''; }, 600);
+  scheduleBanner();
 }
 sheet.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeDetail(); });
 // drag down to dismiss (iOS style)
@@ -1273,8 +1404,10 @@ function renderDock() {
   d.innerHTML = compare.map(id => `<img src="${esc(BY_ID.get(id).thumb)}" alt="">`).join('') + `<span>${compare.length} 款待对比</span><a class="btn small primary" href="#/compare">开始对比</a><button class="round" style="width:30px;height:30px" id="clearCmp" aria-label="清空对比">${I.x}</button>`;
   $('#clearCmp').onclick = () => { compare = []; store.set('compare', compare); renderDock(); };
 }
-function updateBadge() { const b = $('#savedCount'); b.hidden = !saved.size; b.textContent = saved.size; }
+function updateBadge() { const b = $('#savedCount'); if (!b) return; b.hidden = !saved.size; b.textContent = saved.size; }
+document.addEventListener('click', e => { const c = e.target.closest('[data-car]'); openFrom = c && !e.target.closest('button') ? $('.card-img', c) || $('img', c) : null; }, true);
 document.addEventListener('click', e => {
+  const mn = e.target.closest('[data-mine]'); if (mn) return mineDialog(() => { const id = decodeURIComponent(route().arg || ''), c = BY_ID.get(id); if (c && $('#fitPanel')) $('#fitPanel').innerHTML = fitPanel(c); });
   const save = e.target.closest('[data-save]'); if (save) { e.preventDefault(); e.stopPropagation(); return toggleSave(save.dataset.save, save); }
   const like = e.target.closest('[data-like]');
   if (like) {
@@ -1426,6 +1559,8 @@ async function loadRemote() {
     await checkAdmin(sess.data.session);
     footMeta();
     loadActivity(); pullGarage();
+    while (rulerBusy && Date.now() - rulerBusy < 5000) await new Promise(ok => setTimeout(ok, 160));   // don't redraw under a finger
+    if (bindFinder.s) await new Promise(ok => setTimeout(ok, 260));
     const r = route();
     currentPage = null;
     if (r.name === 'car') { renderPage((lastPage.replace(/^#\/?/, '').split(/[?/]/)[0]) || 'home'); openDetail(decodeURIComponent(r.arg || '')); }
@@ -1519,12 +1654,13 @@ function profileHead({ avatar, name, sub, stats, editable }) {
   return `<section class="wrap page-enter"><div class="profile-card">
     <div class="profile-top">
       <button class="profile-avatar ${editable ? 'editable' : ''}" ${editable ? 'id="avatarBtn" aria-label="更换头像"' : 'tabindex="-1"'}>${avatarHtml(avatar, name)}${editable ? '<i>更换</i>' : ''}</button>
-      <div class="profile-name"><p class="eyebrow">${editable ? 'DOU / PROFILE' : 'GARAGE'}</p><h1>${esc(name)}</h1><p class="muted">${sub}</p></div>
+      <div class="profile-name"><h1>${esc(name)}</h1><p class="muted">${sub}</p></div>
       ${editable ? `<div class="profile-actions"><button class="btn secondary small" id="editName">编辑昵称</button>${accountButtons()}</div>` : ''}
     </div>
     <div class="profile-stats"><div><b>${stats.n}</b><span>投稿</span></div><div><b>${stats.likes}</b><span>获赞</span></div><div><b>${stats.views}</b><span>浏览</span></div></div>
   </div></section>`;
 }
+let meTab = 'mine';
 function mePage() {
   window.DOU_I18N?.protect([profile?.nickname, nickname]);
   const mine = CARS.filter(c => myCars.has(c.id));
@@ -1533,17 +1669,16 @@ function mePage() {
   const name = profile?.nickname || nickname || '车友';
   app.innerHTML = profileHead({ avatar: profile?.avatar, name, editable: !!sb,
       sub: acct ? `已登录 ${esc(acct.email)}${wxLogged ? ' · 已绑定微信' : ''} · 换设备登录同一个账号，车壳、评论、点赞都会同步。` : wxLogged ? '已用微信登录 · 小程序里的车壳和评论都在这里，换设备再登录一次就能同步。' : remote ? (profile?.nickname ? '这台设备上的车库。换设备或清理浏览器数据后会变成新身份。' : '设置昵称和头像，评论和投稿都会带上。') : '连接服务器后可设置昵称和头像。',
-      stats: statsOf(mine) }) + activitySection() + `
-  <section class="wrap"><a class="publish-card reveal" href="#/submit"><div><b>发布车壳</b><span>记录作品与实测尺寸</span></div><i>＋</i></a></section>
-  ${garageSection()}
-  <section class="wrap me-section reveal"><div class="section-head"><div><h2>我的投稿</h2></div></div>
-    ${remote && !loggedIn() ? `<div class="signup-nudge reveal"><div><b>注册一个账号，换手机、换电脑都不丢</b><span>现在的投稿、点赞、评论都只存在这台设备的浏览器里。注册后会原样保存到账号下。</span></div><button class="btn primary small" id="nudgeSignup">免费注册</button></div>` : ''}
-    ${mine.length ? `<div class="grid">${mine.map(card).join('')}</div>` : `<div class="empty small"><b>还没有上传过车壳。</b>${isAdmin ? '小程序时代传过的车壳，可以在对应上传者的主页点「认领到这台设备」。' : ''}</div>`}</section>
-  <section class="wrap me-section reveal"><div class="section-head"><div><h2>收藏</h2><p>保存在这台设备的浏览器里。</p></div></div>
-    ${savedList.length ? `<div class="shelf">${savedList.map(card).join('')}</div>` : `<div class="empty small"><b>还没有收藏。</b>点车壳卡片右上角的书签即可收藏。</div>`}</section>
-  ${remote ? `<section class="wrap me-section reveal"><div class="section-head"><div><h2>赞过的</h2></div></div>
-    ${likedList.length ? `<div class="shelf">${likedList.map(card).join('')}</div>` : `<div class="empty small"><b>还没有点过赞。</b></div>`}</section>
-  <section class="wrap me-section reveal"><div class="section-head"><div><h2>我的评论</h2></div></div><div id="myComments" class="my-comments"><p class="muted">加载中…</p></div></section>` : ''}`;
+      stats: statsOf(mine) }) + activitySection() + garageSection() + `
+  <section class="wrap me-section"><div class="me-tabs" role="tablist" id="meTabs">${[['mine', '投稿', mine.length], ['saved', '收藏', savedList.length], ...(remote ? [['liked', '赞过', likedList.length], ['cm', '评论', '']] : [])].map(([k, l, n]) => `<button role="tab" data-mt="${k}">${l}${n ? `<small>${n}</small>` : ''}</button>`).join('')}</div>
+    <div data-mp="mine">${remote && !loggedIn() ? `<div class="signup-nudge"><div><b>注册一个账号，换手机、换电脑都不丢</b><span>现在的投稿、点赞、评论都只存在这台设备的浏览器里。注册后会原样保存到账号下。</span></div><button class="btn primary small" id="nudgeSignup">免费注册</button></div>` : ''}
+      ${mine.length ? `<div class="grid">${mine.map(card).join('')}</div>` : `<div class="empty small"><b>还没有上传过车壳。</b>量好轴距和轮距，拍张照就能投。${isAdmin ? '小程序时代传过的车壳，可以在对应上传者的主页点「认领到这台设备」。' : ''}<br><a class="btn secondary small" href="#/submit">投稿一款</a></div>`}</div>
+    <div data-mp="saved" hidden>${savedList.length ? `<div class="grid">${savedList.map(card).join('')}</div>` : `<div class="empty small"><b>还没有收藏。</b>点车壳卡片右上角的书签即可收藏。</div>`}</div>
+    ${remote ? `<div data-mp="liked" hidden>${likedList.length ? `<div class="grid">${likedList.map(card).join('')}</div>` : `<div class="empty small"><b>还没有点过赞。</b>在车壳详情里点爱心。</div>`}</div><div data-mp="cm" hidden><div id="myComments" class="my-comments"><p class="muted">加载中…</p></div></div>` : ''}</section>
+  ${installMode() ? `<section class="wrap"><button class="install-row" id="meInstall" type="button"><img src="icons/icon-192.png" alt="" width="40" height="40"><span><b>把 Dou 装成 App</b><small>全屏打开，没网也能用调车板</small></span>${I.arrow}</button></section>` : ''}`;
+  const showTab = k => { if (!$(`[data-mt="${k}"]`)) k = 'mine'; meTab = k; $$('[data-mt]').forEach(b => { const on = b.dataset.mt === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); $$('[data-mp]').forEach(p => p.hidden = p.dataset.mp !== k); };
+  $('#meTabs').onclick = e => { const b = e.target.closest('[data-mt]'); if (b) showTab(b.dataset.mt); }; showTab(meTab);
+  if ($('#meInstall')) $('#meInstall').onclick = startInstall;
   bindGarageSection(); renderActivity();
   if (!sb) return;
   $('#editName').onclick = () => editProfile();
@@ -1619,7 +1754,7 @@ const CMP_FIELDS = [['wheelbase', '轴距', 'mm'], ['frontTrack', '前轮距', '
 let toolTab = 'measure', toolDraft = store.get('toolDraft', {}), cmpIds = [];
 function toolsPage() {
   const tabs = [['measure', '测量换算'], ['weight', '四角配重'], ['log', '调校记录'], ['guide', '怎么测']];
-  app.innerHTML = `<section class="wrap lib-head page-enter"><p class="eyebrow">DOU / PIT TOOLS</p><h1>调车工具与记录</h1><p>测量、记录，再试车。一次改一项，保留能回退的设置。</p></section>
+  app.innerHTML = `<section class="wrap lib-head page-enter"><h1>调车工具与记录</h1><p>测量、记录，再试车。一次改一项，保留能回退的设置。</p></section>
   <section class="wrap tools"><div class="seg tools-seg" id="toolSeg"><i></i>${tabs.map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</div><div id="toolBody"></div></section>`;
   $('#toolSeg').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { toolTab = b.dataset.tab; renderTools(); } };
   renderTools();
@@ -2024,7 +2159,7 @@ function route() {
 /* ---------- site visitor counter ---------- */
 let siteStats = null; // {visits, visitors, today}
 const visitHTML = () => siteStats
-  ? `<i class="live-dot"></i>今日 <b>${(+siteStats.today).toLocaleString()}</b> 位车友来过 · 累计 <b>${(+siteStats.visitors).toLocaleString()}</b> 位访客 · <b>${(+siteStats.visits).toLocaleString()}</b> 次访问`
+  ? `今天有 <b>${(+siteStats.today).toLocaleString()}</b> 位来过，累计 <b>${(+siteStats.visitors).toLocaleString()}</b> 位。`
   : '';
 function paintVisits() {
   const el = $('#visitStrip');
@@ -2067,11 +2202,12 @@ function scheduleBanner() {
   if (!mode || store.get('installed', false) || $('#installBar')) return;
   const snooze = store.get('installSnooze', 0);
   if (Date.now() < snooze) return;
-  scheduleBanner.t = setTimeout(() => showBanner(), 4000);
+  scheduleBanner.t = setTimeout(() => showBanner(), 1500);
 }
 function showBanner() {
   const mode = installMode();
-  if (!mode || $('#installBar')) return;
+  // only after someone has looked at a few shells, and never over the board or the upload form
+  if (!mode || $('#installBar') || store.get('seenCars', 0) < 3 || sheetOpen || $('.cal') || ['setup', 'submit', 'compare'].includes(route().name)) return;
   const sub = mode === 'wechat' ? '微信里装不了，先用浏览器打开本页' : mode === 'prompt' ? '装到桌面后全屏打开，没网也能翻车壳、用调车板' : '全屏打开，没网也能翻车壳、用调车板';
   const btn = mode === 'prompt' ? '安装' : '怎么装';
   const el = document.createElement('div');
@@ -2165,6 +2301,7 @@ function render() {
   renderPage(r.name);
 }
 function renderPage(name) {
+  if (name === 'setup' || name === 'submit') hideBanner(); else scheduleBanner();
   heroCleanup?.();
   const fn = PAGES[name] || home;
   const go = () => { fn(); currentPage = location.hash || '#/'; if (route().name === 'car') currentPage = lastPage; reveal(); renderDock(); updateNav(name); };
@@ -2174,7 +2311,11 @@ function renderPage(name) {
   } else go();
   if (route().name !== 'car') scrollTo({ top: 0, behavior: 'instant' });
 }
-function updateNav(name) { $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === name)); moveNavInd(); }
+const NAV_HOME = { rank: 'library', sale: 'library', saved: 'library', compare: 'library', tools: 'setup' };
+function updateNav(name) {
+  $$('.nav-links, .tabbar').forEach(box => { const k = $(`[data-nav="${name}"]`, box) ? name : NAV_HOME[name]; $$('[data-nav]', box).forEach(a => { const on = a.dataset.nav === k; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }); });
+  moveNavInd();
+}
 function moveNavInd() {
   const links = $('.nav-links'); if (!links) return;
   let ind = $('.nav-ind', links); if (!ind) { ind = document.createElement('i'); ind.className = 'nav-ind'; links.appendChild(ind); }
