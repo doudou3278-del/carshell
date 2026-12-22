@@ -23,6 +23,7 @@ let TOKEN = store.get('token', null) || (() => { const t = [...crypto.getRandomV
 let myComments = new Set(store.get('myComments', []));
 let nickname = store.get('nick', '');
 let myCars = new Set();
+let goneCount = null; // Map(car_id → 「已经卖掉了」反馈数)；null = edit-sold.sql 还没运行，编辑和反馈入口都不显示
 let weekTop = null; // [{car_id, views}] for the current week, from Supabase
 let profile = store.get('profile', null); // {public_id, nickname, avatar}
 let wxLogged = store.get('wx', false);
@@ -931,7 +932,7 @@ function carDialog(car) {
     toast(`已存为「${name}」，之后改动会自动保存`);
   };
 }
-function deleteCar(id) {
+function deleteGarageCar(id) {
   const c = garage.cars.find(x => x.id === id); if (!c || !confirm(`删除「${c.name}」？这台车存的调车设置会一起删掉。`)) return;
   garage.cars = garage.cars.filter(x => x.id !== id); garage.gone = [...(garage.gone || []), id];
   if (garage.active === id) garage.active = garage.cars[0]?.id || null;
@@ -954,7 +955,7 @@ function renderGarageBar() {
     const c = e.target.closest('[data-gcar]'); if (c) { if (c.dataset.gcar !== garage.active) useCar(c.dataset.gcar); return; }
     if (e.target.closest('#gAdd')) carDialog();
     if (e.target.closest('#gEdit')) carDialog(gCar());
-    if (e.target.closest('#gDel')) deleteCar(garage.active);
+    if (e.target.closest('#gDel')) deleteGarageCar(garage.active);
   };
 }
 function garageSection() {
@@ -969,7 +970,7 @@ function garageSection() {
 }
 function bindGarageSection() {
   $$('[data-guse]').forEach(b => b.onclick = () => { garage.active = b.dataset.guse; saveGarage(); useCar(b.dataset.guse, true); location.hash = '#/setup'; });
-  $$('[data-gdel]').forEach(b => b.onclick = () => deleteCar(b.dataset.gdel));
+  $$('[data-gdel]').forEach(b => b.onclick = () => deleteGarageCar(b.dataset.gdel));
   if ($('#gAddCard')) $('#gAddCard').onclick = () => carDialog();
 }
 
@@ -1001,8 +1002,9 @@ function renderActivity() {
   $('#actSec').hidden = !list.length;
   box.innerHTML = list.length ? list.map(a => {
     const c = BY_ID.get(a.car_id), fresh = a.ms > seenAct;
-    const who = a.kind === 'like' ? `<span class="act-heart">${I.heart}</span>` : avatarHtml(a.avatar, a.nickname, 'act-av');
-    const line = a.kind === 'like' ? `「${esc(c.name)}」收到 <b>${a.n}</b> 个赞`
+    const sold = a.kind === 'gone' || a.kind === 'soldoff';
+    const who = sold ? `<span class="act-heart act-tag">${I.tag}</span>` : a.kind === 'like' ? `<span class="act-heart">${I.heart}</span>` : avatarHtml(a.avatar, a.nickname, 'act-av');
+    const line = a.kind === 'soldoff' ? `两位车友反馈「${esc(c.name)}」已经卖掉，在售信息已自动下架。还在卖的话可以重新挂上` : sold ? `有车友反馈「${esc(c.name)}」已经卖掉了。确实卖掉了请点下架` : a.kind === 'like' ? `「${esc(c.name)}」收到 <b>${a.n}</b> 个赞`
       : a.kind === 'reply' ? `<b>${esc(a.nickname)}</b> 也在「${esc(c.name)}」下评论了` : `<b>${esc(a.nickname)}</b> 评论了你的「${esc(c.name)}」`;
     return `<a class="act-item${fresh ? ' new' : ''}" href="#/car/${esc(c.id)}">${who}<div><p>${line}</p>${a.content ? `<q>${esc(a.content)}</q>` : ''}<span>${ago(a.ms)}</span></div>${img(c.thumb, '')}</a>`;
   }).join('') : `<div class="empty small"><b>还没有消息。</b>投稿一款车壳，有人评论或点赞时会提醒你。</div>`;
@@ -1283,9 +1285,9 @@ function salePanel(c) {
   const K = kindOf(c), job = c.saleKind === 'commission';
   return `<div class="sale-panel${job ? ' job' : ''}" id="salePanel">
     <div class="sale-info"><span class="pill ${K.pill}">${K.tag}</span>${c.salePrice != null ? `<b class="sale-price">${job ? '<em>参考价</em>' : ''}<small>¥</small>${fmtPrice(c.salePrice)}</b>` : `<b class="sale-price nop">${K.priceNone}</b>`}
-      <p class="muted">@${esc(c.by)} ${K.line}${c.saleMs ? `，${ago(c.saleMs)}挂出` : ''}。${job ? '价格和工期在闲鱼跟 TA 确认，' : ''}交易在闲鱼完成，本站不经手，请走闲鱼担保交易。</p></div>
+      <p class="muted">@${esc(c.by)} ${K.line}${c.saleMs ? `，${ago(c.saleMs)}挂出` : ''}。${job ? '价格和工期在闲鱼跟 TA 确认，' : ''}交易在闲鱼完成，本站不经手，请走闲鱼担保交易。</p>${goneCount?.get(c.id) ? `<p class="sale-gone-note">${mine ? '有车友反馈这条链接已经卖掉或失效。确实卖掉了，点下面的「' + K.off + '」就行。' : '有车友反馈这条链接可能已经卖掉或失效。'}</p>` : ''}</div>
     <div class="sale-btns"><button class="btn xianyu" data-go-sale="${esc(c.id)}">${I.fish}${K.btn}</button></div>
-    ${remote && !myCars.has(c.id) ? `<button class="link-btn sale-report" data-report-sale="${esc(c.id)}">链接有问题？举报</button>` : ''}
+    ${remote && !myCars.has(c.id) ? `<div class="sale-fb">${goneCount ? `<button class="link-btn" data-gone="${esc(c.id)}">已经卖掉了？告诉大家</button>` : ''}<button class="link-btn" data-report-sale="${esc(c.id)}">链接有问题？举报</button></div>` : ''}
     ${mine ? `<div class="sale-manage"><button class="btn small secondary" data-sale-edit="${esc(c.id)}">${K.edit}</button><button class="btn small secondary" data-sale-off="${esc(c.id)}">${K.off}</button></div>` : ''}
   </div>`;
 }
@@ -1297,6 +1299,7 @@ function goSaleDialog(id) {
     <ul class="go-tips"><li>只在闲鱼 App 里付款，确认收货前钱由平台保管。</li><li>不加微信、QQ，不扫卖家发的收款码。</li><li>卖家在聊天里另外发来的付款链接，不要点。</li></ul>
     <div id="goActs" class="go-acts"><button type="button" class="btn xianyu" disabled>正在核对链接…</button></div>
     <p class="muted go-state" id="goState" role="status"></p>
+    ${goneCount && remote && !myCars.has(id) ? `<button type="button" class="link-btn go-gone" id="goGone">打开后发现已经卖掉了？点这里反馈</button>` : ''}
     <button type="button" class="btn secondary" id="goClose">取消</button></div>`;
   document.body.appendChild(el);
   const close = () => { el.remove(); document.removeEventListener('keydown', onKey, true); };
@@ -1304,6 +1307,7 @@ function goSaleDialog(id) {
   document.addEventListener('keydown', onKey, true);
   el.addEventListener('click', e => { if (e.target === el) close(); });
   $('#goClose', el).onclick = close; $('#goClose', el).focus();
+  if ($('#goGone', el)) $('#goGone', el).onclick = () => { close(); reportGone(id); };
   checkSaleLink(c.saleUrl).then(d => {
     const acts = $('#goActs', el), state = $('#goState', el);
     if (d.ok === false) { acts.innerHTML = ''; state.textContent = '这条链接打开后不是闲鱼商品，已拦下。可以在车壳详情页举报它。'; return; }
@@ -1327,6 +1331,18 @@ function goSaleDialog(id) {
     $('#goCopy', el).onclick = async () => toast(await copyLink() ? '已复制' : '复制失败');
     acts.firstElementChild.focus();
   });
+}
+// 「已经卖掉了」：闲鱼不对外提供商品状态，只能靠点进去的人反馈。第 2 位反馈时服务器自动下架，不封链接。
+async function reportGone(id) {
+  const c = BY_ID.get(id); if (!c || !sb) return;
+  if (!loggedIn()) return authDialog('login', { stay: true });
+  if (!confirm('确定这条闲鱼链接已经卖掉或失效了吗？')) return;
+  const { data, error } = await sb.rpc('cs_sale_gone', { p_car: id, p_token: TOKEN });
+  if (error) return toast(error.message || '反馈失败');
+  if (data) { goneCount?.delete(id); Object.assign(c, { forSale: false, saleUrl: '', salePrice: null, saleKind: 'sale', saleMs: 0 }); }
+  else goneCount?.set(id, (goneCount.get(id) || 0) + 1);
+  toast(data ? '谢谢反馈，已自动下架' : '谢谢反馈，已经提醒卖家');
+  if (sheetOpen && route().name === 'car') openDetail(id);
 }
 function reportDialog(id) {
   const c = BY_ID.get(id); if (!c || !sb) return;
@@ -1382,8 +1398,8 @@ function saleDialog(id) {
 async function setSale(id, on, url = '', price = null, kind = 'sale') {
   const { error } = await sb.rpc('cs_set_sale', { p_id: id, p_token: TOKEN, p_on: on, p_url: url, p_price: price, p_kind: kind });
   if (error) { toast(error.message || '保存失败'); return false; }
-  const c = BY_ID.get(id);
-  if (c) { if (on && !c.forSale) c.saleMs = Date.now(); Object.assign(c, { forSale: on, saleUrl: on ? url : '', salePrice: on ? price : null, saleKind: on ? kind : 'sale' }); if (!on) c.saleMs = 0; }
+  const c = BY_ID.get(id), was = c?.saleUrl;
+  if (c) { if (on && !c.forSale) c.saleMs = Date.now(); Object.assign(c, { forSale: on, saleUrl: on ? url : '', salePrice: on ? price : null, saleKind: on ? kind : 'sale' }); if (!on) c.saleMs = 0; if (!on || url !== was) goneCount?.delete(id); }
   if (sheetOpen && route().name === 'car') { const sc = $('.sheet-body'), st = sc.scrollTop; openDetail(id); sc.scrollTop = st; }
   return true;
 }
@@ -1423,7 +1439,7 @@ function showDetail(id) {
           ${c.note ? `<div><h3>备注</h3><p>${esc(c.note)}</p></div>` : ''}
           ${c.wideLink ? `<div><h3>宽体套件来源</h3><div class="linkrow"><span>${esc(c.wideLink)}</span><button class="btn small secondary" data-copy="${esc(c.wideLink)}">复制</button></div></div>` : ''}</div>` : ''}
       <a class="d-by" href="#/u/${encodeURIComponent(c.byId || c.by)}">${avatarHtml(c.avatar, c.by)}<span><b>@${esc(c.by)}</b> 量的，${fmtDate(c.time)}，${c.views} 次浏览</span></a>
-      ${isAdmin || (remote && myCars.has(id)) ? `<div class="d-manage">${isAdmin ? `<button class="btn small secondary" data-hide-car="${esc(id)}">隐藏车壳</button>` : ''}${remote ? `<button class="btn small secondary danger" data-del-car="${esc(id)}">删除${isAdmin && !myCars.has(id) ? '车壳' : '我的投稿'}</button>` : ''}</div>` : ''}
+      ${isAdmin || (remote && myCars.has(id)) ? `<div class="d-manage">${goneCount ? `<a class="btn small secondary" href="#/edit/${encodeURIComponent(id)}">修改资料</a>` : ''}${isAdmin ? `<button class="btn small secondary" data-hide-car="${esc(id)}">隐藏车壳</button>` : ''}${remote ? `<button class="btn small secondary danger" data-del-car="${esc(id)}">删除${isAdmin && !myCars.has(id) ? '车壳' : '我的投稿'}</button>` : ''}</div>` : ''}
       <div class="d-section" id="commentsBox"><h3>车友评论 <span class="muted" id="cmCount" style="font-size:17px;font-weight:500"></span></h3>
         ${!sb ? '' : !loggedIn() ? loginGate('登录后就能评论') : `<form class="composer" id="composer"><p class="composer-as">以 <b>${esc(myName())}</b> 的身份评论</p><div class="composer-row"><textarea id="cmText" maxlength="300" rows="1" placeholder="说点什么…" aria-label="评论内容" required></textarea><button class="btn primary small" type="submit">发送</button></div></form>`}
         <div class="comments" id="cmList"></div></div>
@@ -1552,6 +1568,7 @@ document.addEventListener('click', e => {
   const sh = e.target.closest('[data-share]'); if (sh) { const url = location.href.split('#')[0] + '#/car/' + sh.dataset.share; navigator.share ? navigator.share({ title: BY_ID.get(sh.dataset.share).name, url }).catch(() => {}) : copy(url); return; }
   const cp = e.target.closest('[data-copy]'); if (cp) return copy(cp.dataset.copy);
   const gs = e.target.closest('[data-go-sale]'); if (gs) return goSaleDialog(gs.dataset.goSale);
+  const gn = e.target.closest('[data-gone]'); if (gn) return reportGone(gn.dataset.gone);
   const rs = e.target.closest('[data-report-sale]'); if (rs) return reportDialog(rs.dataset.reportSale);
   const se = e.target.closest('[data-sale-edit]'); if (se) return saleDialog(se.dataset.saleEdit);
   const so = e.target.closest('[data-sale-off]'); if (so) { const c = BY_ID.get(so.dataset.saleOff); if (confirm(kindOf(c || {}).offAsk)) setSale(so.dataset.saleOff, false); return; }
@@ -1666,6 +1683,7 @@ async function loadRemote() {
       sb.rpc('cs_my_likes', { p_token: TOKEN }),
       sb.auth.getSession(),
       sb.rpc('cs_my_cars', { p_token: TOKEN }).then(r => { myCars = new Set(r.data || []); }),
+      sb.rpc('cs_gone_list').then(r => { goneCount = r.error ? null : new Map((r.data || []).map(x => [x.car_id, x.n])); }),
       sb.rpc('cs_week_top', { p_limit: 50 }).then(r => { weekTop = r.error ? null : (r.data || []); }),
       sb.rpc('cs_get_profile', { p_token: TOKEN }).then(r => { if (r.data) { profile = r.data; if (profile.nickname) nickname = profile.nickname; store.set('profile', profile); } })
     ]);
@@ -2122,13 +2140,20 @@ async function upload(blob) {
   if (error) throw new Error('图片上传失败：' + error.message);
   return sb.storage.from('carshell').getPublicUrl(path).data.publicUrl;
 }
-function submitPage() {
+// 修改投稿：和投稿共用一张表单，只把改动过的字段发给服务器。
+function editPage() {
+  const c = BY_ID.get(decodeURIComponent(route().arg || ''));
+  const msg = !sb ? '服务器暂时连不上，请稍后再试。' : !remote ? '加载中…' : !c ? '这款车壳不存在' : !(myCars.has(c.id) || isAdmin) ? '只能修改自己发布的车壳。换过设备的话，先登录发布时用的账号。' : !goneCount ? '修改功能暂时不可用，请稍后再试。' : '';
+  if (msg) { app.innerHTML = `<section class="wrap lib-head page-enter"><h1>修改车壳</h1><p>${msg}</p></section>${sb && remote && c && !loggedIn() ? `<section class="wrap">${loginGate('登录后就能修改自己的投稿')}</section>` : ''}`; return; }
+  submitPage(c);
+}
+function submitPage(car = null) {
   if (!sb) { app.innerHTML = `<section class="wrap lib-head page-enter"><h1>投稿</h1><p>投稿服务暂时不可用，请稍后再试。</p></section>`; return; }
-  if (!loggedIn()) { app.innerHTML = `<section class="wrap lib-head page-enter"><h1>投稿车壳</h1><p>投稿需要先注册或登录，换手机、换电脑都能管理自己的车壳。</p></section><section class="wrap">${loginGate('注册只要邮箱和密码，一分钟就好')}</section>`; return; }
-  const files = { cover: null, finished: null, scan: null, parts: [] };
+  if (!car && !loggedIn()) { app.innerHTML = `<section class="wrap lib-head page-enter"><h1>投稿车壳</h1><p>投稿需要先注册或登录，换手机、换电脑都能管理自己的车壳。</p></section><section class="wrap">${loginGate('注册只要邮箱和密码，一分钟就好')}</section>`; return; }
+  const files = { cover: null, finished: null, scan: null, parts: car ? [...car.parts] : [] };   // parts: File = 新选的，字符串 = 原来就有的
   const numField = (k, l, ph, req) => `<label class="f"><span>${l}${req ? ' <i>*</i>' : ''}</span><div class="unit"><input id="f-${k}" inputmode="decimal" placeholder="${ph}" ${req ? 'required' : ''}><em>mm</em></div></label>`;
   app.innerHTML = `
-  <section class="wrap lib-head page-enter"><p class="eyebrow">BUILD YOUR GARAGE</p><h1>投稿车壳</h1><p>记录尺寸与细节，让下一位车友搭配更有把握。</p></section>
+  ${car ? `<section class="wrap lib-head page-enter"><h1>修改车壳</h1><p>改完保存就生效，点赞、评论和浏览数都会保留。</p></section>` : `<section class="wrap lib-head page-enter"><p class="eyebrow">BUILD YOUR GARAGE</p><h1>投稿车壳</h1><p>记录尺寸与细节，让下一位车友搭配更有把握。</p></section>`}
   <section class="wrap"><form class="submit-form" id="submitForm" novalidate>
     <div class="drop cover-drop" id="coverDrop" tabindex="0" role="button" aria-label="上传封面图"><input type="file" accept="image/*" id="fCover" hidden><div class="drop-empty"><b>＋</b><span>点击上传封面图 <i>*</i></span><small>建议横拍，能看清车壳整体</small></div></div>
     <div class="form-card">
@@ -2154,7 +2179,7 @@ function submitPage() {
       <div class="f"><span>成品照片</span><div class="drop small-drop" id="finDrop" tabindex="0" role="button"><input type="file" accept="image/*" id="fFin" hidden><div class="drop-empty"><b>＋</b><span>上传成品照片</span></div></div></div>
       <div class="f"><span>板件图 <small class="muted">最多 9 张</small></span><div class="parts-pick" id="partsPick"><label class="part-add"><input type="file" accept="image/*" multiple id="fParts" hidden><b>＋</b></label></div></div>
     </div>
-    <div class="form-card">
+    <div class="form-card"${car ? ' hidden' : ''}>
       <label class="switch-row"><span>挂到闲鱼 <small class="muted">在售，或者作为代工展示</small></span><input type="checkbox" id="f-sale"><i class="switch"></i></label>
       <div id="saleBox" hidden>
         <div class="kind-pick" id="f-kind" role="radiogroup" aria-label="挂单类型"><button type="button" data-kind="sale" class="on" aria-checked="true">在售<small>卖这款壳</small></button><button type="button" data-kind="commission" aria-checked="false">代工展示<small>这是我的作品，接代工</small></button></div>
@@ -2166,10 +2191,11 @@ function submitPage() {
       <label class="f"><span>备注</span><textarea id="f-note" maxlength="200" rows="2" placeholder="涂装、改装、注意事项（选填）"></textarea></label>
     </div>
     <p class="form-err" id="formErr" role="alert"></p>
-    <button class="btn primary submit-btn" type="submit" id="submitBtn">发布车壳</button>
-    <p class="muted" style="font-size:13px;text-align:center;margin-top:12px">发布后立即上架，署名是 ${esc(myName())}，可以在「我的」里改昵称。</p>
+    <button class="btn primary submit-btn" type="submit" id="submitBtn">${car ? '保存修改' : '发布车壳'}</button>
+    ${car ? `<a class="btn secondary edit-cancel" href="#/car/${encodeURIComponent(car.id)}">取消</a>` : ''}<p class="muted" style="font-size:13px;text-align:center;margin-top:12px">${car ? '闲鱼链接和价格在车壳详情页里改。' : `发布后立即上架，署名是 ${esc(myName())}，可以在「我的」里改昵称。`}</p>
   </form></section>`;
-  const preview = (drop, file) => { const u = URL.createObjectURL(file); drop.classList.add('has'); drop.querySelector('.drop-empty').innerHTML = `<img src="${u}" alt=""><span class="drop-change">更换</span>`; };
+  const srcOf = f => typeof f === 'string' ? esc(f) : URL.createObjectURL(f);
+  const preview = (drop, file) => { const u = srcOf(file); drop.classList.add('has'); drop.querySelector('.drop-empty').innerHTML = `<img src="${u}" alt=""><span class="drop-change">更换</span>`; };
   const bindDrop = (dropId, inputId, key) => {
     const d = $('#' + dropId), inp = $('#' + inputId);
     d.addEventListener('click', () => inp.click());
@@ -2180,7 +2206,7 @@ function submitPage() {
   const renderParts = () => {
     const box = $('#partsPick');
     $$('.part-thumb', box).forEach(n => n.remove());
-    files.parts.forEach((f, i) => box.insertAdjacentHTML('beforeend', `<div class="part-thumb"><img src="${URL.createObjectURL(f)}" alt=""><button type="button" data-rm="${i}" aria-label="移除">×</button></div>`));
+    files.parts.forEach((f, i) => box.insertAdjacentHTML('beforeend', `<div class="part-thumb"><img src="${srcOf(f)}" alt=""><button type="button" data-rm="${i}" aria-label="移除">×</button></div>`));
     $('.part-add', box).hidden = files.parts.length >= 9;
   };
   $('#fParts').addEventListener('change', e => { files.parts = files.parts.concat([...e.target.files]).slice(0, 9); e.target.value = ''; renderParts(); });
@@ -2196,16 +2222,55 @@ function submitPage() {
     $$('#f-kind [data-kind]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
     $('#f-priceLab').innerHTML = `${KIND[saleKind].priceLabel} <small class="muted">选填</small>`; $('#f-price').placeholder = `不填就显示「${KIND[saleKind].priceNone}」`; });
   $('#f-saleurl').addEventListener('input', e => { const u = pickSaleUrl(e.target.value); $('#saleHint').textContent = u ? '识别到链接：' + u : (e.target.value.trim() ? '没识别到闲鱼链接' : '发布后详情页会有闲鱼跳转按钮，并进入在售或代工专区。'); $('#saleHint').classList.toggle('ok', !!u); });
+  if (car) {
+    const pick = (sel, val) => { if (![...sel.options].some(o => o.value === val)) sel.add(new Option(val, val)); sel.value = val; };
+    for (const k of ['name', 'wb', 'ft', 'rt', 'len', 'note']) $('#f-' + k).value = car[k] ?? '';
+    brand = car.brand; if (!BRANDS.includes(brand)) $('#fBrand').insertAdjacentHTML('beforeend', `<button type="button" class="chip" data-v="${esc(brand)}">${esc(brand)}</button>`);
+    $$('#fBrand .chip').forEach(b => b.classList.toggle('on', b.dataset.v === brand));
+    pick($('#f-model'), car.model); modelTouched = true; $('#modelHint').textContent = '';
+    $('#f-wide').checked = car.wide; $('#wideBox').hidden = !car.wide; $('#f-link').value = car.wideLink || '';
+    preview($('#coverDrop'), car.thumb || car.cover);
+    if (car.finished) preview($('#finDrop'), car.finished); if (car.scan) preview($('#scanDrop'), car.scan);
+    renderParts();
+  }
+  async function saveEdit({ v, wideOn, wideLink, keepLink, same, btn, fail, err }) {
+    const p = {};
+    for (const k of ['name', 'wb', 'ft', 'rt', 'len', 'note']) if (!same(k)) p[k] = v(k);
+    if (brand !== car.brand) p.brand = brand;
+    if ($('#f-model').value !== car.model) p.model = $('#f-model').value;
+    if (wideOn !== car.wide) p.wide = wideOn;
+    if (wideOn && !keepLink) p.wideLink = wideLink;   // 旧数据里的店名、口令：没动过就原样保留
+    const partsChanged = files.parts.length !== car.parts.length || files.parts.some((f, i) => f !== car.parts[i]);
+    const scan = wideOn && files.scan;
+    if (!Object.keys(p).length && !files.cover && !files.finished && !scan && !partsChanged) return fail('还没有改动');
+    err.textContent = ''; btn.disabled = true;
+    try {
+      if (files.cover || files.finished || scan || files.parts.some(f => typeof f !== 'string')) btn.textContent = '正在上传图片…';
+      const one = async f => typeof f === 'string' ? f : upload((await compress(f, 1800, .82)).blob);
+      if (files.cover) { const big = await compress(files.cover, 1800, .82), small = await compress(files.cover, 720, .78); p.cover = await upload(big.blob); p.thumb = await upload(small.blob); p.ratio = +(big.w / big.h).toFixed(3); }
+      if (files.finished) p.finished = await one(files.finished);
+      if (scan) p.scan = await one(files.scan);
+      if (partsChanged) { p.parts = []; for (const f of files.parts) p.parts.push(await one(f)); }
+      btn.textContent = '正在保存…';
+      const { error } = await sb.rpc('cs_edit_car', { p_id: car.id, p_token: TOKEN, p });
+      if (error) throw new Error(error.message);
+      const { data: row } = await sb.from('cs_cars').select(COLS).eq('id', car.id).single();
+      if (row) { window.DOU_I18N?.protect([row.name, row.note]); Object.assign(car, fromRow(row), { comments: car.comments }); }
+      toast('已保存'); lastPage = '#/me'; currentPage = null; location.hash = '#/car/' + car.id;
+    } catch (ex) { btn.disabled = false; btn.textContent = '保存修改'; fail(ex.message || '保存失败，请重试'); }
+  }
   $('#submitForm').addEventListener('submit', async e => {
     e.preventDefault();
     const err = $('#formErr'), btn = $('#submitBtn'), v = id => $('#f-' + id).value.trim();
     const fail = (msg, el) => { err.textContent = msg; el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.focus?.(); };
-    if (!files.cover) return fail('请上传封面图', $('#coverDrop'));
+    if (!car && !files.cover) return fail('请上传封面图', $('#coverDrop'));
     if (!v('name')) return fail('请填写车壳名称', $('#f-name'));
-    for (const [k, l, lo, hi] of [['wb', '轴距', 50, 300], ['ft', '前轮距', 30, 250], ['rt', '后轮距', 30, 250]]) { const n = parseFloat(v(k)); if (!(n >= lo && n <= hi)) return fail(`${l}需要填 ${lo}–${hi} 之间的数字`, $('#f-' + k)); }
+    const same = k => car && v(k) === String(car[k] ?? '');   // 旧数据缺尺寸时，没动过就不强制补
+    for (const [k, l, lo, hi] of [['wb', '轴距', 50, 300], ['ft', '前轮距', 30, 250], ['rt', '后轮距', 30, 250]]) { if (same(k)) continue; const n = parseFloat(v(k)); if (!(n >= lo && n <= hi)) return fail(`${l}需要填 ${lo}–${hi} 之间的数字`, $('#f-' + k)); }
     if (v('len') && !(parseFloat(v('len')) >= 50 && parseFloat(v('len')) <= 500)) return fail('车身长度需要在 50–500 mm', $('#f-len'));
-    const wideOn = $('#f-wide').checked, wideLink = wideOn ? pickSaleUrl(v('link')) : '';
-    if (wideOn && v('link') && !wideLink) return fail('宽体链接只支持闲鱼、淘宝、天猫', $('#f-link'));
+    const keepLink = car && v('link') === (car.wideLink || '').trim(), wideOn = $('#f-wide').checked, wideLink = wideOn ? pickSaleUrl(v('link')) : '';
+    if (wideOn && v('link') && !wideLink && !keepLink) return fail('宽体链接只支持闲鱼、淘宝、天猫', $('#f-link'));
+    if (car) return saveEdit({ v, brand, wideOn, wideLink, keepLink, same, files, btn, fail, err });
     const forSale = $('#f-sale').checked, rawSaleUrl = forSale ? pickSaleUrl(v('saleurl')) : '', price = v('price');
     if (forSale && !rawSaleUrl) return fail('没找到闲鱼链接，请在闲鱼商品页点「分享 → 复制链接」再粘贴', $('#f-saleurl'));
     if (forSale && price && !(parseFloat(price) >= 0 && parseFloat(price) <= 99999)) return fail('价格需要是 0–99999 的数字', $('#f-price'));
@@ -2360,7 +2425,7 @@ function installGuide(mode) {
   wrap.querySelector('.ig-ok').onclick = close;
   const cp = wrap.querySelector('.ig-copy'); if (cp) cp.onclick = () => { const u = location.origin + location.pathname; (navigator.clipboard?.writeText(u) || Promise.reject()).then(() => toast('网址已复制'), () => toast(u)); }; wrap.querySelector('.ig-backdrop').onclick = close;
 }
-const PAGES = { home, library, rank, sale: salePage, setup, saved: savedPage, compare: comparePage, submit: submitPage, me: mePage, u: userPage, tools: toolsPage };
+const PAGES = { home, library, rank, sale: salePage, setup, saved: savedPage, compare: comparePage, submit: () => submitPage(), edit: editPage, me: mePage, u: userPage, tools: toolsPage };
 function render() {
   const r = route();
   if (r.name === 'wx') {
@@ -2391,7 +2456,7 @@ function render() {
   renderPage(r.name);
 }
 function renderPage(name) {
-  if (name === 'setup' || name === 'submit') hideBanner(); else scheduleBanner();
+  if (name === 'setup' || name === 'submit' || name === 'edit') hideBanner(); else scheduleBanner();
   heroCleanup?.();
   const fn = PAGES[name] || home;
   const go = () => { fn(); currentPage = location.hash || '#/'; if (route().name === 'car') currentPage = lastPage; reveal(); renderDock(); updateNav(name); };
@@ -2401,7 +2466,7 @@ function renderPage(name) {
   } else go();
   if (route().name !== 'car') scrollTo({ top: 0, behavior: 'instant' });
 }
-const NAV_HOME = { rank: 'library', sale: 'library', saved: 'library', compare: 'library', tools: 'setup' };
+const NAV_HOME = { rank: 'library', sale: 'library', saved: 'library', compare: 'library', tools: 'setup', edit: 'me' };
 function updateNav(name) {
   $$('.nav-links, .tabbar').forEach(box => { const k = $(`[data-nav="${name}"]`, box) ? name : NAV_HOME[name]; $$('[data-nav]', box).forEach(a => { const on = a.dataset.nav === k; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }); });
   moveNavInd();

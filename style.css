@@ -1707,3 +1707,13 @@ html[lang=en] .fg{grid-template-columns:76px minmax(50px,1fr) 108px}
 .t-needle{top:24px}
 .contact input[type=range],.cal2 input[type=range]{--p:0%}
 .cal2 .stepper button{width:100%}
+
+/* 第二十五版：修改投稿、「已经卖掉了」反馈 */
+.sale-fb{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 20px}
+.sale-fb .link-btn,.go-gone{padding:10px 0;font-size:14px}
+.sale-gone-note{margin-top:8px;color:var(--warn);font-size:14px;line-height:1.5}
+.act-heart.act-tag{background:rgba(255,198,109,.12);color:var(--warn)}
+.act-tag svg{fill:none;stroke:currentColor;stroke-width:2}
+.d-manage{flex-wrap:wrap}
+.form-card[hidden]{display:none}
+.edit-cancel{display:flex;justify-content:center;width:100%;margin-top:10px}
