@@ -3,6 +3,10 @@
 const DATA = window.DOU_DATA;
 const CARS = DATA.cars;
 const BY_ID = new Map(CARS.map(c => [c.id, c]));
+// Unmodified kits: one width is given, so front and rear track use the same number. Kept out of CARS (counts, ranks) but usable on the board.
+const KITS = (window.DOU_KITS || []).map(k => ({ ...k, thumb: k.img || 'icon.png', cover: k.img || 'icon.png', len: null, ft: k.w, rt: k.w, kit: true, by: '心语', parts: [], comments: 0 }));
+const addKits = () => KITS.forEach(k => BY_ID.set(k.id, k));
+addKits();
 let COMMENTS = DATA.comments.filter(c => BY_ID.has(c.car));
 const CFG = window.DOU_CONFIG || {};
 const sb = (window.supabase && CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { flowType: 'pkce' } }) : null;
@@ -374,7 +378,36 @@ function parseQuery() {
   return Object.fromEntries(new URLSearchParams(q));
 }
 let lib = null;
-const LIB_TABS = [['library', '车壳库'], ['rank', '点赞榜'], ['sale', '在售'], ['saved', '收藏']];
+/* ---------- unmodified kits ---------- */
+let kitF = { brand: '全部', sort: 'def' };
+function kitsPage() {
+  const bs = count(KITS, 'brand');
+  app.innerHTML = `${libTabs('kits')}<section class="wrap kits"><h1 class="sr-only">原厂板件</h1>
+    <p class="kits-lead">没改过的 1/24 板件，宽和轴距都在这。数据由 <b>心语</b> 提供。</p>
+    <div class="kits-bar"><div class="chips" id="kitBrands">${[['全部', KITS.length], ...bs].map(([b]) => `<button type="button" class="chip${kitF.brand === b ? ' on' : ''}" aria-pressed="${kitF.brand === b}" data-kb="${esc(b)}">${esc(b)}</button>`).join('')}</div>
+    <label class="sort-pick"><span class="sr-only">排序</span><select id="kitSort">${[['def', '按品牌'], ['fit', '最接近我的车'], ['wb', '轴距从短到长'], ['w', '从窄到宽']].map(([k, l]) => `<option value="${k}"${kitF.sort === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    <div class="grid kit-grid" id="kitGrid"></div>
+    <p class="kits-note">宽是单一数值，和你的车比的时候，前后轮距都按它算。同一款车厂家会出好几个版本，你手上的盒子可能和图不一样。下刀之前，拿卡尺再量一次。</p></section>`;
+  const paint = () => {
+    let l = KITS.filter(k => kitF.brand === '全部' || k.brand === kitF.brand);
+    if (kitF.sort === 'fit' && hasMine()) l = l.map(k => [fitOf(k).score, k]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    if (kitF.sort === 'wb' || kitF.sort === 'w') l = [...l].sort((a, b) => (a[kitF.sort] ?? 999) - (b[kitF.sort] ?? 999));
+    $('#kitGrid').innerHTML = l.map(kitCard).join('');
+  };
+  $('#kitBrands').onclick = e => { const b = e.target.closest('[data-kb]'); if (!b) return; kitF.brand = b.dataset.kb; $$('#kitBrands .chip').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); paint(); };
+  $('#kitSort').onchange = e => { const v = e.target.value; if (v === 'fit' && !hasMine()) { e.target.value = kitF.sort; return mineDialog(() => { kitF.sort = 'fit'; kitsPage(); }); } kitF.sort = v; paint(); };
+  $('#kitGrid').onclick = e => { const b = e.target.closest('[data-kit]'); if (b) loadCarToBoard(BY_ID.get(b.dataset.kit)); };
+  paint();
+}
+function kitCard(k) {
+  const same = k.model && CARS.filter(c => c.model === k.model).length;
+  return `<article class="kit"><div class="kit-box${k.img ? '' : ' none'}">${k.img ? img(k.img, k.name + ' 盒子') : '<span>盒图待补</span>'}</div>
+    <div class="kit-body"><p class="card-sub">${esc(k.brand)}${k.no ? ' ' + esc(k.no) : ''}</p><h3 class="kit-name">${esc(k.name)}</h3>
+      <div class="kit-dims"><div><span>轴距</span><b>${dim(k.wb)}</b></div><div><span>宽</span><b>${dim(k.w)}</b></div></div>
+      ${fitTag(k)}${k.note ? `<p class="kit-warn">${esc(k.note)}</p>` : ''}
+      <div class="kit-act"><button type="button" class="btn small secondary" data-kit="${esc(k.id)}">调车板上比</button>${same ? `<a href="#/library?model=${encodeURIComponent(k.model)}">看 ${same} 款改好的</a>` : ''}</div></div></article>`;
+}
+const LIB_TABS = [['library', '车壳库'], ['kits', '原厂板件'], ['rank', '点赞榜'], ['sale', '在售'], ['saved', '收藏']];
 const libTabs = on => `<nav class="wrap lib-tabs" aria-label="车壳库分栏">${LIB_TABS.map(([k, l]) => `<a href="#/${k}"${k === on ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 function library() {
   const q = parseQuery();
@@ -1714,7 +1747,7 @@ async function loadRemote() {
     ]);
     if (error || !rows || !rows.length) throw error || new Error('empty');
     window.DOU_I18N?.protect(rows.flatMap(r => [r.name, r.by_name, r.note]).concat(profile?.nickname || ''));
-    CARS.length = 0; BY_ID.clear();
+    CARS.length = 0; BY_ID.clear(); addKits();
     rows.map(fromRow).forEach(c => { CARS.push(c); BY_ID.set(c.id, c); });
     liked = new Set(mine.data || []);
     remote = true;
@@ -2450,7 +2483,7 @@ function installGuide(mode) {
   wrap.querySelector('.ig-ok').onclick = close;
   const cp = wrap.querySelector('.ig-copy'); if (cp) cp.onclick = () => { const u = location.origin + location.pathname; (navigator.clipboard?.writeText(u) || Promise.reject()).then(() => toast('网址已复制'), () => toast(u)); }; wrap.querySelector('.ig-backdrop').onclick = close;
 }
-const PAGES = { home, library, rank, sale: salePage, setup, saved: savedPage, compare: comparePage, submit: () => submitPage(), edit: editPage, me: mePage, u: userPage, tools: toolsPage };
+const PAGES = { home, library, kits: kitsPage, rank, sale: salePage, setup, saved: savedPage, compare: comparePage, submit: () => submitPage(), edit: editPage, me: mePage, u: userPage, tools: toolsPage };
 function render() {
   const r = route();
   if (r.name === 'wx') {
@@ -2491,7 +2524,7 @@ function renderPage(name) {
   } else go();
   if (route().name !== 'car') scrollTo({ top: 0, behavior: 'instant' });
 }
-const NAV_HOME = { rank: 'library', sale: 'library', saved: 'library', compare: 'library', tools: 'setup', edit: 'me' };
+const NAV_HOME = { kits: 'library', rank: 'library', sale: 'library', saved: 'library', compare: 'library', tools: 'setup', edit: 'me' };
 function updateNav(name) {
   $$('.nav-links, .tabbar').forEach(box => { const k = $(`[data-nav="${name}"]`, box) ? name : NAV_HOME[name]; $$('[data-nav]', box).forEach(a => { const on = a.dataset.nav === k; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }); });
   moveNavInd();

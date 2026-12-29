@@ -1742,3 +1742,22 @@ html,body{overflow-x:clip;overscroll-behavior-x:none}
 .t-big input,.bp-val input,.rl-val input{font-size:inherit!important}}
 .sym-seg button.on{background:#3a3a3c;font-weight:600}
 .sym{justify-content:flex-start;align-content:start}
+
+/* 原厂板件 */
+.kits-lead{margin:14px 0 18px;font-size:16px;color:var(--muted)}.kits-lead b{color:var(--text);font-weight:600}
+.kits-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}.kits-bar .chips{margin:0;min-width:0}
+.kit{display:flex;flex-direction:column;border-radius:var(--r);background:var(--card);overflow:hidden}
+.kit-box{aspect-ratio:16/10;background:#fff;display:grid;place-items:center;padding:10px}
+.kit-box img{width:100%;height:100%;min-height:0;object-fit:contain}
+.kit-box.none{background:var(--card2);color:var(--muted);font-size:14px}
+.kit-body{padding:16px 18px 18px;display:flex;flex-direction:column;flex:1}
+.kit-name{margin-top:4px;font-size:19px;font-weight:600;line-height:1.25;letter-spacing:-.02em}
+.kit-dims{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.kit-dims span{display:block;font-size:13px;color:var(--muted)}
+.kit-dims b{font-size:32px;line-height:1.15;font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.kit-warn{margin-top:8px;font-size:13px;color:var(--near)}
+.kit-act{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin-top:auto;padding-top:14px}
+.kit-act .btn{min-height:44px}.kit-act a{padding:12px 0;font-size:14px;color:var(--muted)}.kit-act a:hover{color:var(--text)}
+.kits-note{margin:26px 0 10px;max-width:46em;font-size:14px;line-height:1.6;color:var(--muted)}
+@media (max-width:430px){html:not([lang=en]) .lib-tabs:has(a:nth-child(5)){gap:13px}html:not([lang=en]) .lib-tabs:has(a:nth-child(5)) a{font-size:20px}}
+@media (max-width:760px){.kit-grid{gap:14px 12px}.kit-box{padding:6px}.kit-body{padding:12px 12px 10px}.kit-name{font-size:17px}.kit-dims{gap:8px}.kit-dims b{font-size:27px}.kit-act{padding-top:10px}.kit-act .btn{padding:0 14px;width:100%}}

@@ -16,6 +16,7 @@ const CORE = [
   './board.js?v=8',
   './steering.js?v=1',
   './data.js?v=4',
+  './kits.js?v=1',
   './i18n.js?v=20',
   './config.js?v=3',
   './manifest.webmanifest',

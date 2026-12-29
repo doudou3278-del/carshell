@@ -1,0 +1,245 @@
+/* 原厂板件：宽和轴距由 心语 提供（mm，1/24）。盒图来自厂家官网和模型店商品页。 */
+window.DOU_KITS=[
+ {
+  "id": "kit-24345",
+  "brand": "田宫",
+  "no": "24345",
+  "name": "奔驰 AMG GT3",
+  "w": 86.5,
+  "wb": 107,
+  "img": "img/kits/24345.jpg",
+  "model": "Mercedes-AMG",
+  "note": ""
+ },
+ {
+  "id": "kit-24344",
+  "brand": "田宫",
+  "no": "24344",
+  "name": "本田 NSX（二代）",
+  "w": 80,
+  "wb": 108,
+  "img": "img/kits/24344.jpg",
+  "model": "",
+  "note": ""
+ },
+ {
+  "id": "kit-24100",
+  "brand": "田宫",
+  "no": "24100",
+  "name": "本田 NSX（一代）",
+  "w": 72.5,
+  "wb": 105,
+  "img": "img/kits/24100.jpg",
+  "model": "",
+  "note": ""
+ },
+ {
+  "id": "kit-24351",
+  "brand": "田宫",
+  "no": "24351",
+  "name": "丰田 GR Supra A90",
+  "w": 75,
+  "wb": 102,
+  "img": "img/kits/24351.jpg",
+  "model": "Supra",
+  "note": ""
+ },
+ {
+  "id": "kit-t918",
+  "brand": "田宫",
+  "no": "",
+  "name": "保时捷 918",
+  "w": 78,
+  "wb": 110,
+  "img": "",
+  "model": "",
+  "note": "具体货号待确认"
+ },
+ {
+  "id": "kit-24370",
+  "brand": "田宫",
+  "no": "24370",
+  "name": "保时捷 911 GT3 RS",
+  "w": 79,
+  "wb": 102.5,
+  "img": "img/kits/24370.jpg",
+  "model": "",
+  "note": ""
+ },
+ {
+  "id": "kit-24210",
+  "brand": "田宫",
+  "no": "24210",
+  "name": "日产 GT-R R34 V-spec",
+  "w": 74.5,
+  "wb": 107,
+  "img": "img/kits/24210.jpg",
+  "model": "GT-R",
+  "note": ""
+ },
+ {
+  "id": "kit-24282",
+  "brand": "田宫",
+  "no": "24282",
+  "name": "NISMO R34 GT-R Z-tune",
+  "w": 75.5,
+  "wb": 106,
+  "img": "img/kits/24282.jpg",
+  "model": "GT-R",
+  "note": ""
+ },
+ {
+  "id": "kit-24085",
+  "brand": "田宫",
+  "no": "24085",
+  "name": "马自达 MX-5（Eunos Roadster）",
+  "w": 68,
+  "wb": 93,
+  "img": "img/kits/24085.jpg",
+  "model": "",
+  "note": ""
+ },
+ {
+  "id": "kit-24163",
+  "brand": "田宫",
+  "no": "24163",
+  "name": "丰田 Supra GT 牛魔王",
+  "w": 81,
+  "wb": 103,
+  "img": "img/kits/24163.jpg",
+  "model": "Supra",
+  "note": ""
+ },
+ {
+  "id": "kit-24133",
+  "brand": "田宫",
+  "no": "24133",
+  "name": "丰田 Celica GT-Four",
+  "w": 75,
+  "wb": 106,
+  "img": "img/kits/24133.jpg",
+  "model": "",
+  "note": ""
+ },
+ {
+  "id": "kit-tmcl",
+  "brand": "田宫",
+  "no": "",
+  "name": "迈凯伦",
+  "w": null,
+  "wb": 113,
+  "img": "",
+  "model": "",
+  "note": "宽度还没量，具体款式待确认"
+ },
+ {
+  "id": "kit-cs006",
+  "brand": "MENG",
+  "no": "CS-006",
+  "name": "奥迪 R8 LMS GT3",
+  "w": 80,
+  "wb": 111,
+  "img": "img/kits/cs006.jpg",
+  "model": "",
+  "note": ""
+ },
+ {
+  "id": "kit-cs005",
+  "brand": "MENG",
+  "no": "CS-005",
+  "name": "宝马 Z4 M40i",
+  "w": 76.3,
+  "wb": 101,
+  "img": "img/kits/cs005.jpg",
+  "model": "BMW",
+  "note": ""
+ },
+ {
+  "id": "kit-ar35",
+  "brand": "青岛社",
+  "no": "",
+  "name": "日产 GT-R R35",
+  "w": 76,
+  "wb": 113,
+  "img": "img/kits/ar35.jpg",
+  "model": "GT-R",
+  "note": ""
+ },
+ {
+  "id": "kit-agr86",
+  "brand": "青岛社",
+  "no": "",
+  "name": "丰田 GR86",
+  "w": 72,
+  "wb": 106,
+  "img": "img/kits/agr86.jpg",
+  "model": "86/BRZ",
+  "note": ""
+ },
+ {
+  "id": "kit-a86",
+  "brand": "青岛社",
+  "no": "",
+  "name": "丰田 86",
+  "w": 72.4,
+  "wb": 105,
+  "img": "img/kits/a86.jpg",
+  "model": "86/BRZ",
+  "note": ""
+ },
+ {
+  "id": "kit-aave",
+  "brand": "青岛社",
+  "no": "",
+  "name": "兰博基尼 Aventador 大牛",
+  "w": 82,
+  "wb": 112,
+  "img": "img/kits/aave.jpg",
+  "model": "",
+  "note": ""
+ },
+ {
+  "id": "kit-aavelb",
+  "brand": "青岛社",
+  "no": "",
+  "name": "兰博基尼 Aventador LB 宽体大牛",
+  "w": 86,
+  "wb": 113,
+  "img": "img/kits/aavelb.jpg",
+  "model": "",
+  "note": ""
+ },
+ {
+  "id": "kit-apag",
+  "brand": "青岛社",
+  "no": "",
+  "name": "帕加尼",
+  "w": 80,
+  "wb": 111,
+  "img": "",
+  "model": "",
+  "note": "轴距待核实，具体款式待确认"
+ },
+ {
+  "id": "kit-afc",
+  "brand": "青岛社",
+  "no": "",
+  "name": "马自达 RX-7 FC3S",
+  "w": 73,
+  "wb": 98,
+  "img": "img/kits/afc.jpg",
+  "model": "RX-7",
+  "note": ""
+ },
+ {
+  "id": "kit-az33",
+  "brand": "青岛社",
+  "no": "",
+  "name": "日产 淑女 Z（Z33）",
+  "w": 78,
+  "wb": 109,
+  "img": "img/kits/az33.jpg",
+  "model": "Fairlady Z",
+  "note": ""
+ }
+];
