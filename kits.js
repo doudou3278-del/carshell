@@ -1,4 +1,4 @@
-/* 原厂板件：宽和轴距由 心语 提供（mm，1/24）。盒图来自厂家官网和模型店商品页。 */
+/* 原厂板件：宽和轴距由 心语 提供（mm，1/24）。len 和简介按厂家页面整理，url 是出处。盒图来自厂家官网和模型店商品页。 */
 window.DOU_KITS=[
  {
   "id": "kit-24345",
@@ -9,7 +9,11 @@ window.DOU_KITS=[
   "wb": 107,
   "img": "img/kits/24345.jpg",
   "model": "Mercedes-AMG",
-  "note": ""
+  "note": "",
+  "len": 198,
+  "url": "https://www.tamiya.com/japan/products/24345/index.html",
+  "intro": "以 AMG GT 为底子造的 FIA GT3 赛车，车头装 6.3 升自吸 V8，后轮驱动。套件做出了机盖和翼子板的散热口、大尾翼和扩散器，进气口用尼龙网，还带黄色拉花水贴。",
+  "introEn": "FIA GT3 race car based on the AMG GT: front 6.3L V8, rear-wheel drive. The kit has the bonnet and fender vents, big wing and diffuser, nylon mesh intakes and yellow stripe decals."
  },
  {
   "id": "kit-24344",
@@ -20,7 +24,11 @@ window.DOU_KITS=[
   "wb": 108,
   "img": "img/kits/24344.jpg",
   "model": "",
-  "note": ""
+  "note": "",
+  "len": 187,
+  "url": "https://www.tamiya.com/english/products/24344/index.html",
+  "intro": "2016 年上市的第二代 NSX，3.5 升双涡轮 V6 中置，配三台电机的混动四驱。悬浮式 C 柱用多个零件拼出来，头尾灯有电镀件和透明件，发动机和悬挂装在车架上。",
+  "introEn": "Second-generation NSX from 2016: mid-mounted 3.5L twin-turbo V6 plus three electric motors. Floating pillars are built from several parts; lights use plated and clear parts."
  },
  {
   "id": "kit-24100",
@@ -31,7 +39,11 @@ window.DOU_KITS=[
   "wb": 105,
   "img": "img/kits/24100.jpg",
   "model": "",
-  "note": ""
+  "note": "",
+  "len": 186,
+  "url": "https://www.tamiya.com/japan/products/24100/index.html",
+  "intro": "本田第一台超级跑车，1990 年上市。全铝承载式车身，车重 1350 公斤，3 升 VTEC V6 中置，手动挡 280 马力，前后都是双叉臂悬挂。套件同一年发售，是田宫的老经典。",
+  "introEn": "Honda's first supercar, launched in 1990: all-aluminium monocoque, 1350 kg, mid-mounted 3.0L VTEC V6 with 280 PS. Tamiya released the kit the same year."
  },
  {
   "id": "kit-24351",
@@ -42,7 +54,11 @@ window.DOU_KITS=[
   "wb": 102,
   "img": "img/kits/24351.jpg",
   "model": "Supra",
-  "note": ""
+  "note": "",
+  "len": 183,
+  "url": "https://www.tamiya.com/english/products/24351/index.html",
+  "intro": "2019 年发布的第五代 Supra，长车头短车尾，双气泡车顶。套件可以选左舵或右舵，轮毂分成电镀和黑色两件，带金属转印贴和车窗遮盖贴。",
+  "introEn": "The Supra announced in 2019, with its long nose and double-bubble roof. Build it left- or right-hand drive; two-part wheels, metal transfers and window masks included."
  },
  {
   "id": "kit-t918",
@@ -64,7 +80,11 @@ window.DOU_KITS=[
   "wb": 102.5,
   "img": "img/kits/24370.jpg",
   "model": "",
-  "note": ""
+  "note": "",
+  "len": 190,
+  "url": "https://www.tamiya.com/english/products/24370/index.html",
+  "intro": "992 代 911 里最偏赛道的一款，2022 年发布。水平对置六缸 525 马力，大尾翼带 DRS，机盖、翼子板都开了散热口。套件带碳纤维纹水贴和遮盖贴。",
+  "introEn": "The most track-focused 992, from 2022: 525 PS flat-six, huge wing with DRS, vented bonnet and fenders. Carbon-pattern decals and masks included."
  },
  {
   "id": "kit-24210",
@@ -75,7 +95,11 @@ window.DOU_KITS=[
   "wb": 107,
   "img": "img/kits/24210.jpg",
   "model": "GT-R",
-  "note": ""
+  "note": "",
+  "len": 190,
+  "url": "https://www.tamiya.com/english/products/24210/index.html",
+  "intro": "1999 年的 R34，车身比 R33 短，刚性更好。V-spec 带前后扩散器和两段可调尾翼，直六双涡轮配 Getrag 六速手动，电控四驱。",
+  "introEn": "The 1999 R34, shorter and stiffer than the R33. V-spec adds front and rear diffusers and a two-stage wing; twin-turbo six, Getrag six-speed, electronic 4WD."
  },
  {
   "id": "kit-24282",
@@ -86,7 +110,11 @@ window.DOU_KITS=[
   "wb": 106,
   "img": "img/kits/24282.jpg",
   "model": "GT-R",
-  "note": ""
+  "note": "",
+  "len": 190,
+  "url": "https://www.tamiya.com/english/products/24282/index.html",
+  "intro": "NISMO 挑了 20 台车况好的 R34 手工改成的特别版，2005 年在东京改装车展亮相。2.8 升双涡轮，500 马力。套件做出了宽前翼子板、机盖散热口和五辐轮毂。",
+  "introEn": "NISMO hand-built it from 20 selected R34s and showed it in 2005: 2.8L twin turbo, 500 hp. The kit has the wide front fenders, bonnet louvres and five-spoke wheels."
  },
  {
   "id": "kit-24085",
@@ -97,7 +125,11 @@ window.DOU_KITS=[
   "wb": 93,
   "img": "img/kits/24085.jpg",
   "model": "",
-  "note": ""
+  "note": "",
+  "len": 163,
+  "url": "https://www.tamiya.com/english/products/24085/index.html",
+  "intro": "第一代 MX-5，1989 年在日本以 Eunos 品牌销售。1.6 升直四，五速手动，前置后驱，四轮双叉臂，跳灯。套件可以做成敞篷或硬顶，还能把侧窗裁低。",
+  "introEn": "The first MX-5, sold in Japan as a Eunos from 1989: 1.6L four, five-speed, front-engine rear-drive, pop-up lights. Build it open or with the hardtop."
  },
  {
   "id": "kit-24163",
@@ -108,7 +140,11 @@ window.DOU_KITS=[
   "wb": 103,
   "img": "img/kits/24163.jpg",
   "model": "Supra",
-  "note": ""
+  "note": "",
+  "len": 188,
+  "url": "https://www.tamiya.com/english/products/24163/index.html",
+  "intro": "1995 年全日本 GT 锦标赛（JGTC）的 Supra 赛车，Castrol 涂装。宽翼子板、机盖出风口、巨大尾翼都做了出来，车内有防滚架和灭火器。",
+  "introEn": "The Castrol Supra that raced in the 1995 All Japan GT Championship: wide fenders, bonnet outlet, huge wing, and a roll cage inside."
  },
  {
   "id": "kit-24133",
@@ -119,7 +155,11 @@ window.DOU_KITS=[
   "wb": 106,
   "img": "img/kits/24133.jpg",
   "model": "",
-  "note": ""
+  "note": "",
+  "len": 185,
+  "url": "https://www.tamiya.com/japan/products/24133/index.html",
+  "intro": "1994 年的 Celica 最强版本，四眼大灯，机盖隆起，进气口很多，四缸涡轮。套件带拉力参赛基础车才有的高脚尾翼，也可以做成左舵。",
+  "introEn": "The top Celica of 1994, with four round lights, a bulged bonnet and a turbo four. Includes the raised wing of the rally homologation car; left-hand drive optional."
  },
  {
   "id": "kit-tmcl",
@@ -141,7 +181,11 @@ window.DOU_KITS=[
   "wb": 111,
   "img": "img/kits/cs006.jpg",
   "model": "",
-  "note": ""
+  "note": "",
+  "len": 190,
+  "url": "http://www.meng-model.com/en/contents/59/577.html",
+  "intro": "2018 年发布的 R8 GT3 赛车，奥迪官方授权的套件。车门和发动机盖能打开，V10 发动机和防滚架都有，前轮可以联动转向，带金属蚀刻片和布质安全带。",
+  "introEn": "The R8 GT3 race car unveiled in 2018, licensed by Audi. Opening doors and engine cover, V10, roll cage, linked steering, etched parts and fabric belts."
  },
  {
   "id": "kit-cs005",
@@ -152,7 +196,11 @@ window.DOU_KITS=[
   "wb": 101,
   "img": "img/kits/cs005.jpg",
   "model": "BMW",
-  "note": ""
+  "note": "",
+  "len": 180,
+  "url": "http://www.meng-model.com/en/contents/59/480.html",
+  "intro": "2019 款 Z4 M40i，直六涡轮 340 马力，宝马官方授权的套件。软顶可以做成收起或升起，带金属蚀刻片、布质安全带和裁好的遮盖贴。",
+  "introEn": "The 2019 Z4 M40i with a 340 hp turbo six, licensed by BMW. Soft top up or down; etched parts, fabric belts and pre-cut masks included."
  },
  {
   "id": "kit-ar35",
@@ -163,7 +211,11 @@ window.DOU_KITS=[
   "wb": 113,
   "img": "img/kits/ar35.jpg",
   "model": "GT-R",
-  "note": ""
+  "note": "",
+  "len": null,
+  "url": "https://www.aoshima-bk.co.jp/product/4905083058572/",
+  "intro": "R35 GT-R 2014 款 Pure Edition，青岛社「The Model Car」系列第 3 号，2020 年 2 月重新发售。",
+  "introEn": "2014 R35 GT-R Pure Edition, No. 3 in Aoshima's The Model Car series, re-released in February 2020."
  },
  {
   "id": "kit-agr86",
@@ -174,7 +226,11 @@ window.DOU_KITS=[
   "wb": 106,
   "img": "img/kits/agr86.jpg",
   "model": "86/BRZ",
-  "note": ""
+  "note": "",
+  "len": 179,
+  "url": "https://www.aoshima-bk.co.jp/product/4905083064207/",
+  "intro": "全新开模，2024 年 9 月发售，带发动机。车高有两种可选，原厂轮毂，车身是白色件，尾灯分成透明和透明红两色，带窗框遮盖贴。",
+  "introEn": "All-new tooling from September 2024, with engine. Two ride heights, stock wheels, white body, two-colour tail lights and window masks."
  },
  {
   "id": "kit-a86",
@@ -185,7 +241,11 @@ window.DOU_KITS=[
   "wb": 105,
   "img": "img/kits/a86.jpg",
   "model": "86/BRZ",
-  "note": ""
+  "note": "",
+  "len": null,
+  "url": "https://www.aoshima-bk.co.jp/product/4905083059661/",
+  "intro": "ZN6，前期和后期外观都能做，左舵右舵可选，车高可调。带 FA20 发动机、原厂轮毂和窗框遮盖贴。",
+  "introEn": "ZN6 with parts for both the early and facelift looks, left- or right-hand drive and adjustable ride height. FA20 engine, stock wheels and window masks."
  },
  {
   "id": "kit-aave",
@@ -196,7 +256,11 @@ window.DOU_KITS=[
   "wb": 112,
   "img": "img/kits/aave.jpg",
   "model": "",
-  "note": ""
+  "note": "",
+  "len": null,
+  "url": "https://www.aoshima-bk.co.jp/product/4905083202357/",
+  "intro": "2011 年接替 Murciélago 的旗舰 LP700-4。剪刀门和发动机盖都能开合，V12 发动机做得很完整，带窗框遮盖贴。",
+  "introEn": "The LP700-4 that replaced the Murciélago in 2011. Scissor doors and engine cover open to show the V12; window masks included."
  },
  {
   "id": "kit-aavelb",
@@ -207,7 +271,11 @@ window.DOU_KITS=[
   "wb": 113,
   "img": "img/kits/aavelb.jpg",
   "model": "",
-  "note": ""
+  "note": "",
+  "len": null,
+  "url": "https://www.aoshima-bk.co.jp/product/4905083202456/",
+  "intro": "Liberty Walk 宽体版，宽体和车身是一体的，不用自己粘。零件按颜色分好，不喷漆也能看。装好以后车高和外倾还能调。",
+  "introEn": "The Liberty Walk widebody, with the fenders moulded into the body. Parts come in separate colours; ride height and camber stay adjustable."
  },
  {
   "id": "kit-apag",
@@ -229,7 +297,11 @@ window.DOU_KITS=[
   "wb": 98,
   "img": "img/kits/afc.jpg",
   "model": "RX-7",
-  "note": ""
+  "note": "",
+  "len": null,
+  "url": "https://www.aoshima-bk.co.jp/product/4905083069530/",
+  "intro": "第二代 RX-7，1985 年换代，带跳灯和鼓起的翼子板，13B 双涡管涡轮转子。套件前期、后期都能做，大灯开合可选。",
+  "introEn": "The second RX-7, from 1985: pop-up lights, blistered fenders, 13B twin-scroll turbo rotary. Build the early or late version, lights up or down."
  },
  {
   "id": "kit-az33",
@@ -240,6 +312,10 @@ window.DOU_KITS=[
   "wb": 109,
   "img": "img/kits/az33.jpg",
   "model": "Fairlady Z",
-  "note": ""
+  "note": "",
+  "len": null,
+  "url": "https://www.aoshima-bk.co.jp/product/4905083202807/",
+  "intro": "2002 年复活的 Z，Version ST 是顶配。套件能做 2005 款或 2007 款，灯罩已经是透明红和橙色件，也可以做成左舵。",
+  "introEn": "The Z that returned in 2002, in top Version ST trim. Build it as a 2005 or 2007 car; light lenses are pre-coloured, left-hand drive possible."
  }
 ];

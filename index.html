@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Dou">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=41">
+<link rel="stylesheet" href="style.css?v=42">
 </head>
 <body>
 <header class="nav" id="nav">
@@ -80,14 +80,15 @@
 <div class="compare-dock" id="compareDock" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="vendor-supabase.js?v=2.121.0"></script>
 <script src="config.js?v=3"></script>
-<script src="data.js?v=4"></script>
-<script src="kits.js?v=1"></script>
-<script src="i18n.js?v=20"></script>
+<script src="data.js?v=5"></script>
+<script src="kits.js?v=2"></script>
+<script>(function(l){try{l=JSON.parse(localStorage.getItem('dou.lang'))}catch(e){}if(l==='en'||(l!=='zh'&&!/^zh/i.test(navigator.language||'zh')))document.write('<script src="i18n-en.js?v=1"><\/script>')})()</script>
+<script src="i18n.js?v=21"></script>
 <script src="board.js?v=8"></script>
 <script src="steering.js?v=1"></script>
-<script src="app.js?v=42"></script>
+<script src="app.js?v=43"></script>
 <script src="fx.js?v=2"></script>
 </body>
 </html>

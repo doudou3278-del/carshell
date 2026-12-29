@@ -1,16 +1,20 @@
 (function () {
 'use strict';
 const DATA = window.DOU_DATA;
+// Start from the newest list we have: the one saved on this device last time, or the snapshot shipped with the site.
+let carsReady = false;
+try { const c = JSON.parse(localStorage.getItem('dou.cars')); if (c && c.v === 1 && c.list.length && c.t > DATA.exportedAt) { DATA.cars = c.list; carsReady = true; window.DOU_I18N?.protect(c.list.flatMap(x => [x.name, x.by, x.note])); } } catch {}
 const CARS = DATA.cars;
 const BY_ID = new Map(CARS.map(c => [c.id, c]));
 // Unmodified kits: one width is given, so front and rear track use the same number. Kept out of CARS (counts, ranks) but usable on the board.
-const KITS = (window.DOU_KITS || []).map(k => ({ ...k, thumb: k.img || 'icon.png', cover: k.img || 'icon.png', len: null, ft: k.w, rt: k.w, kit: true, by: '心语', parts: [], comments: 0 }));
+const KITS = (window.DOU_KITS || []).map(k => ({ ...k, thumb: k.img || 'icon.png', cover: k.img || 'icon.png', len: k.len || null, ft: k.w, rt: k.w, kit: true, by: '心语', parts: [], comments: 0 }));
 const addKits = () => KITS.forEach(k => BY_ID.set(k.id, k));
 addKits();
 let COMMENTS = DATA.comments.filter(c => BY_ID.has(c.car));
 const CFG = window.DOU_CONFIG || {};
 const sb = (window.supabase && CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { flowType: 'pkce' } }) : null;
 let remote = false, isAdmin = false;
+if (!sb) carsReady = true;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const app = $('#app');
@@ -28,7 +32,7 @@ let myComments = new Set(store.get('myComments', []));
 let nickname = store.get('nick', '');
 let myCars = new Set();
 let goneCount = null; // Map(car_id → 「已经卖掉了」反馈数)；null = edit-sold.sql 还没运行，编辑和反馈入口都不显示
-let weekTop = null; // [{car_id, views}] for the current week, from Supabase
+let weekTop = null; try { weekTop = JSON.parse(localStorage.getItem('dou.weekTop')); } catch {} // [{car_id, views}] for the current week, from Supabase
 let profile = store.get('profile', null); // {public_id, nickname, avatar}
 let wxLogged = store.get('wx', false);
 let acct = store.get('acct', null); // {email} when signed in with an email account
@@ -126,8 +130,8 @@ function ago(ms) {
   if (s < 86400 * 30) return Math.round(s / 86400) + ' 天前';
   return fmtDate(ms);
 }
-function img(src, alt, cls = '') {
-  return `<img class="loading ${cls}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" onload="this.classList.remove('loading')" onerror="this.classList.remove('loading')">`;
+function img(src, alt, cls = '', now = false) {
+  return `<img class="loading ${cls}" src="${esc(src)}" alt="${esc(alt)}" ${now ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onload="this.classList.remove('loading')" onerror="this.classList.remove('loading')">`;
 }
 function featuredCar() {
   if (weekTop && weekTop.length) { const c = BY_ID.get(weekTop[0].car_id); if (c) { c.week = weekTop[0].views; return c; } }
@@ -262,7 +266,7 @@ function bindFinder() {
 const sub = c => { const s = [c.brand, c.model].filter(v => v !== '其他'); return s.length ? s.map(esc).join(' · ') : '其他'; };
 function card(c, i = 0) {
   return `<article class="card" data-car="${esc(c.id)}" style="--i:${Math.min(i, 16)}" tabindex="0" aria-label="${esc(c.name)}">
-    <div class="card-img">${img(c.thumb, c.name)}
+    <div class="card-img">${img(c.thumb, c.name, '', i < 4)}
       <div class="card-tags">${c.forSale ? `<span class="pill ${kindOf(c).pill}">${kindOf(c).tag}${c.salePrice != null ? ' ¥' + fmtPrice(c.salePrice) : ''}</span>` : ''}${c.wide ? '<span class="pill glass">宽体</span>' : ''}</div>
       <button class="save-btn ${saved.has(c.id) ? 'on' : ''}" data-save="${esc(c.id)}" aria-label="${saved.has(c.id) ? '取消收藏' : '收藏'}">${I.bookmark}</button>
     </div>
@@ -343,7 +347,7 @@ function home() {
   <section class="section reveal"><div class="wrap">
     <div class="section-head"><div><h2>本周精选</h2><p>这周被看得最多的一款。</p></div></div>
     <a class="featured" href="#/car/${esc(f.id)}" id="featured">
-      <img src="${esc(f.cover)}" alt="${esc(f.name)}">
+      <img src="${esc(innerWidth > 700 ? f.cover : f.thumb)}" alt="${esc(f.name)}" loading="lazy" decoding="async">
       <div class="featured-copy">
         <div><span class="wk">本周 ${f.week || f.views} 次浏览</span><h3>${esc(f.name)}</h3><p class="muted">${esc(f.brand)} · ${esc(f.model)} · @${esc(f.by)}</p></div>
         <div class="featured-specs"><div><b>${dim(f.wb)}</b><span>轴距 mm</span></div><div><b>${dim(f.ft)}</b><span>前轮距</span></div><div><b>${dim(f.rt)}</b><span>后轮距</span></div>${fitTag(f)}</div>
@@ -392,20 +396,32 @@ function kitsPage() {
     let l = KITS.filter(k => kitF.brand === '全部' || k.brand === kitF.brand);
     if (kitF.sort === 'fit' && hasMine()) l = l.map(k => [fitOf(k).score, k]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
     if (kitF.sort === 'wb' || kitF.sort === 'w') l = [...l].sort((a, b) => (a[kitF.sort] ?? 999) - (b[kitF.sort] ?? 999));
-    $('#kitGrid').innerHTML = l.map(kitCard).join('');
+    $('#kitGrid').innerHTML = l.map((k, i) => kitCard(k, i)).join('');
   };
   $('#kitBrands').onclick = e => { const b = e.target.closest('[data-kb]'); if (!b) return; kitF.brand = b.dataset.kb; $$('#kitBrands .chip').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); paint(); };
   $('#kitSort').onchange = e => { const v = e.target.value; if (v === 'fit' && !hasMine()) { e.target.value = kitF.sort; return mineDialog(() => { kitF.sort = 'fit'; kitsPage(); }); } kitF.sort = v; paint(); };
-  $('#kitGrid').onclick = e => { const b = e.target.closest('[data-kit]'); if (b) loadCarToBoard(BY_ID.get(b.dataset.kit)); };
   paint();
 }
-function kitCard(k) {
-  const same = k.model && CARS.filter(c => c.model === k.model).length;
-  return `<article class="kit"><div class="kit-box${k.img ? '' : ' none'}">${k.img ? img(k.img, k.name + ' 盒子') : '<span>盒图待补</span>'}</div>
-    <div class="kit-body"><p class="card-sub">${esc(k.brand)}${k.no ? ' ' + esc(k.no) : ''}</p><h3 class="kit-name">${esc(k.name)}</h3>
-      <div class="kit-dims"><div><span>轴距</span><b>${dim(k.wb)}</b></div><div><span>宽</span><b>${dim(k.w)}</b></div></div>
-      ${fitTag(k)}${k.note ? `<p class="kit-warn">${esc(k.note)}</p>` : ''}
-      <div class="kit-act"><button type="button" class="btn small secondary" data-kit="${esc(k.id)}">调车板上比</button>${same ? `<a href="#/library?model=${encodeURIComponent(k.model)}">看 ${same} 款改好的</a>` : ''}</div></div></article>`;
+function kitCard(k, i = 0) {
+  return `<article class="card kit" data-car="${esc(k.id)}" tabindex="0" aria-label="${esc(k.name)}"><div class="card-img kit-box${k.img ? '' : ' none'}">${k.img ? img(k.img, k.name + ' 盒子', '', i < 4) : '<span>盒图待补</span>'}</div>
+    <div class="card-body"><span class="card-sub">${esc(k.brand)}${k.no ? ' ' + esc(k.no) : ''}</span><h3 class="card-title kit-name">${esc(k.name)}</h3>
+      <div class="card-dims two"><div><b>${dim(k.wb)}</b><span>轴距</span></div><div><b>${dim(k.w)}</b><span>宽</span></div></div>
+      ${fitTag(k)}</div></article>`;
+}
+function kitDetail(k) {
+  const en = window.DOU_I18N?.lang === 'en', same = k.model && CARS.filter(c => c.model === k.model).length, near = similarCars({ ...k, wide: false }, 10);
+  return `<div class="d-hero"><div class="d-gallery kit-hero" id="gallery"><figure ${k.img ? 'data-lb="0"' : 'class="none"'}>${k.img ? `<img src="${esc(k.img)}" alt="${esc(k.name)} 盒子">` : '<span>盒图待补</span>'}</figure></div></div>
+    <div class="d-content">
+      <div class="d-title"><div><h2 class="kit-name">${esc(k.name)}</h2><p class="d-kind">${esc(k.brand)}${k.no ? ' ' + esc(k.no) : ''}，原厂板件</p></div>
+        <div class="d-actions"><button class="btn secondary ic" data-share="${esc(k.id)}">${I.share}<span>分享</span></button><button class="btn primary" data-board="${esc(k.id)}">叠到调车板</button></div></div>
+      <div class="d-specs">${[['轴距', k.wb], ['宽', k.w], ['成品长', k.len]].filter(x => x[1]).map(([l, v]) => `<div><b>${v}<small>mm</small></b><span>${l}</span></div>`).join('')}</div>
+      ${k.note ? `<p class="kit-warn">${esc(k.note)}</p>` : ''}
+      ${k.intro ? `<div class="panel kit-intro"><h3>官方简介</h3><p data-noi18n>${esc(en ? k.introEn : k.intro)}</p><a class="link-btn" href="${esc(k.url)}" target="_blank" rel="noopener">看厂家原文 ↗</a></div>` : ''}
+      <div id="fitPanel">${fitPanel(k)}</div>
+      <p class="kits-note">轴距和宽由 <b>心语</b> 提供，成品长来自厂家。和你的车比时，前后轮距都按这个宽算。下刀之前，拿卡尺再量一次。</p>
+      ${same ? `<a class="btn secondary kit-same" href="#/library?model=${encodeURIComponent(k.model)}">看 ${same} 款车友做好的同款车</a>` : ''}
+      ${near.length ? `<div class="d-section sim-section"><div class="sim-head"><h3>尺寸接近的车壳</h3></div><div class="shelf related sim-shelf" id="simShelf" style="padding-left:0;margin-left:0">${near.map(x => simCard(k, x)).join('')}</div></div>` : ''}
+    </div>`;
 }
 const LIB_TABS = [['library', '车壳库'], ['kits', '原厂板件'], ['rank', '点赞榜'], ['sale', '在售'], ['saved', '收藏']];
 const libTabs = on => `<nav class="wrap lib-tabs" aria-label="车壳库分栏">${LIB_TABS.map(([k, l]) => `<a href="#/${k}"${k === on ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
@@ -455,7 +471,23 @@ function filterCars(f) {
   const m = mine(), s = { fit: (a, b) => m ? fitOf(a, m).score - fitOf(b, m).score : b.time - a.time, time: (a, b) => b.time - a.time, views: (a, b) => b.views - a.views, likes: (a, b) => likeCount(b) - likeCount(a), wb: (a, b) => (a.wb ?? 999) - (b.wb ?? 999) }[f.sort];
   return list.sort(s || ((a, b) => b.time - a.time));
 }
-function renderGrid(first) {
+const BATCH = 24;
+let gridList = [], gridShown = 0, gridIO = null;
+const skeleton = () => Array.from({ length: 6 }, () => '<div class="card skel" aria-hidden="true"><div class="card-img"></div><div class="card-body"><i></i><i></i><i></i></div></div>').join('');
+function growGrid() {
+  const g = $('#grid'), m = $('#gridMore'); if (!g || !m || gridShown >= gridList.length) return;
+  g.insertAdjacentHTML('beforeend', gridList.slice(gridShown, gridShown + BATCH).map((c, i) => card(c, gridShown + i)).join('')); gridShown += BATCH;
+  gridIO.unobserve(m); if (gridShown < gridList.length) gridIO.observe(m);
+}
+function fillGrid(list, keep) {
+  gridList = list; gridShown = keep ? Math.max(BATCH, gridShown) : BATCH;
+  let m = $('#gridMore'); if (!m) { m = document.createElement('div'); m.id = 'gridMore'; m.style.height = '1px'; $('#grid').after(m); }
+  gridIO?.disconnect(); gridIO = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) growGrid(); }, { rootMargin: '1400px 0px' });
+  if (gridShown < list.length) gridIO.observe(m);
+  return list.slice(0, gridShown).map((c, i) => card(c, i)).join('');
+}
+function renderGrid(first, keep) {
+  if (!carsReady) { $('#grid').innerHTML = skeleton(); $('#resultCount').textContent = '正在取最新的车壳'; clearTimeout(renderGrid.t); renderGrid.t = setTimeout(() => { if (!carsReady) { carsReady = true; if ($('#grid')) renderGrid(true); } }, 3000); return; }
   const list = filterCars(lib);
   $('#sortSel').value = lib.sort;
   $$('#ranges .chip').forEach(b => { const on = b.dataset.wide ? lib.wide : b.dataset.sale ? lib.sale : b.dataset.job ? lib.job : b.dataset.brand === lib.brand; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
@@ -466,7 +498,7 @@ function renderGrid(first) {
   $('#mineLine').innerHTML = m ? `<span>我的车：轴距 <b>${m.wheelbase}</b>，前 <b>${m.frontTrack}</b>，后 <b>${m.rearTrack}</b></span><button type="button">改尺寸</button>` : `<span>填你车的尺寸，看每款合不合</span><button type="button">填尺寸</button>`;
   $('#clearAll').hidden = !active;
   $('#resultCount').textContent = active ? `找到 ${list.length} 款` : `全部 ${list.length} 款`;
-  $('#grid').innerHTML = list.length ? list.map(card).join('') : `<div class="empty" style="grid-column:1/-1">${lib.fit ? '<b>没有完全对得上的。</b>底盘轴距能调几毫米的话，看看最接近的。<br><br><button class="btn primary" id="nearGo">看最接近的</button>' : '<b>没有找到匹配的车壳。</b>换个关键词，或者放宽尺寸范围试试。'}</div>`;
+  $('#grid').innerHTML = list.length ? fillGrid(list, keep) : `<div class="empty" style="grid-column:1/-1">${lib.fit ? '<b>没有完全对得上的。</b>底盘轴距能调几毫米的话，看看最接近的。<br><br><button class="btn primary" id="nearGo">看最接近的</button>' : '<b>没有找到匹配的车壳。</b>换个关键词，或者放宽尺寸范围试试。'}</div>`;
   if ($('#nearGo')) $('#nearGo').onclick = () => { lib.fit = false; lib.sort = 'fit'; renderGrid(); };
   const params = new URLSearchParams();
   if (lib.q) params.set('q', lib.q); if (lib.brand !== '全部') params.set('brand', lib.brand); if (lib.model !== '全部') params.set('model', lib.model);
@@ -1474,7 +1506,12 @@ function openDetail(id) {
   showDetail(id);
 }
 function showDetail(id) {
-  const c = BY_ID.get(id); if (!c) { toast('这款车壳不存在'); return closeDetail(); }
+  const c = BY_ID.get(id); if (!c) { if (!carsReady) return; toast('这款车壳不存在'); return closeDetail(); }
+  if (c.kit) {
+    $('#sheetBody').innerHTML = kitDetail(c); openSheet(); if ($('#simShelf')) bindShelf($('#simShelf'));
+    $('#gallery').onclick = e => { if (e.target.closest('[data-lb]')) openLightbox([c.img], 0); };
+    detailFor = { id, auth: loggedIn() }; return;
+  }
   const imgs = [c.cover, c.finished, c.scan, ...c.parts].filter(Boolean);
   const labels = [['封面', c.cover], ['成品照片', c.finished], ['宽体扫描图', c.scan]].filter(x => x[1]).map(x => x[0]).concat(c.parts.map((_, i) => `板件 ${i + 1}`));
   const related = similarCars(c, 10);
@@ -1503,18 +1540,23 @@ function showDetail(id) {
         <div class="comments" id="cmList"></div></div>
       ${related.length ? `<div class="d-section sim-section"><div class="sim-head"><h3>相似车壳推荐</h3><div class="shelf-btns"><button class="round" data-shelf="simShelf" data-dir="-1" aria-label="向左">${I.left}</button><button class="round" data-shelf="simShelf" data-dir="1" aria-label="向右">${I.arrow}</button></div></div><p class="muted sim-sub">${c.wb ? '按轴距、轮距和车型匹配，尺寸越接近越靠前，换壳基本不用改底盘。' : '这款车壳缺少尺寸数据，按同车型和热度推荐。'}</p><div class="shelf related sim-shelf" id="simShelf" style="padding-left:0;margin-left:0">${related.map(r => simCard(c, r)).join('')}</div></div>` : ''}
     </div>`;
-  sheet.classList.add('open'); sheet.setAttribute('aria-hidden', 'false'); document.body.classList.add('locked'); sheetOpen = true;
-  $('.sheet-body').scrollTop = 0;
+  openSheet();
   if ($('#simShelf')) bindShelf($('#simShelf'));
   const gal = $('#gallery'), dots = $$('.d-dots i');
   gal.addEventListener('scroll', () => { const i = Math.round(gal.scrollLeft / gal.clientWidth); dots.forEach((d, j) => d.classList.toggle('on', i === j)); }, { passive: true });
   gal.addEventListener('click', e => { const f = e.target.closest('[data-lb]'); if (f) openLightbox(imgs, +f.dataset.lb); });
-  $('.sheet', sheet).focus({ preventScroll: true });
+  detailFor = { id, auth: loggedIn() };
   renderComments(id, COMMENTS.filter(x => x.car === id));
   loadComments(id);
   bindComposer(id);
   store.set('seenCars', store.get('seenCars', 0) + 1);
-  if (remote && !viewed.has(id)) { viewed.add(id); sb.rpc('cs_view', { p_car: id }).then(() => {}); }
+  countView(id);
+}
+let detailFor = null;
+const countView = id => { if (remote && !viewed.has(id) && !BY_ID.get(id)?.kit) { viewed.add(id); sb.rpc('cs_view', { p_car: id }).then(() => {}); } };
+function openSheet() {
+  sheet.classList.add('open'); sheet.setAttribute('aria-hidden', 'false'); document.body.classList.add('locked'); sheetOpen = true;
+  $('.sheet-body').scrollTop = 0; $('.sheet', sheet).focus({ preventScroll: true });
 }
 function closeDetail() {
   if (!sheetOpen) return;
@@ -1725,42 +1767,66 @@ addEventListener('hashchange', () => { if (document.body.classList.contains('boa
 
 /* ---------- Supabase ---------- */
 const viewed = new Set();
+// Storage thumbs that also have a small copy in the repo (img/r/), see DATA.thumbs.
+const smallThumb = u => { const n = u && u.startsWith('http') ? u.split('/').pop() : ''; return n && DATA.thumbs?.includes(n) ? 'img/r/' + n : u; };
 const fromRow = r => ({
   id: r.id, name: r.name, brand: r.brand, model: r.model, scale: r.scale, wide: r.wide, wideLink: safeWide(r.wide_link),
-  len: num(r.len), wb: num(r.wb), ft: num(r.ft), rt: num(r.rt), cover: r.cover, thumb: r.thumb || r.cover, ratio: +r.ratio || 1.33,
+  len: num(r.len), wb: num(r.wb), ft: num(r.ft), rt: num(r.rt), cover: r.cover, thumb: smallThumb(r.thumb || r.cover), ratio: +r.ratio || 1.33,
   finished: r.finished, scan: r.scan, parts: r.parts || [], note: r.note, by: r.by_name, byId: r.by_id, avatar: r.avatar,
   views: r.views, likes: r.like_count, week: r.week, weekKey: r.week_key, time: +r.created_ms, comments: 0, status: r.status,
   forSale: !!r.for_sale && !!r.sale_url, saleUrl: r.sale_url || '', salePrice: num(r.sale_price), saleMs: +r.sale_ms || 0, saleKind: r.sale_kind === 'commission' ? 'commission' : 'sale'
 });
 function num(v) { return v == null ? null : +v; }
+const viewSig = l => JSON.stringify(l.map(c => [c.id, c.name, c.brand, c.model, c.wide, c.wb, c.ft, c.rt, c.len, c.thumb, c.likes, c.forSale, c.salePrice, c.saleKind]));
+const under = () => { const r = route(); return r.name === 'car' ? (lastPage.replace(/^#\/?/, '').split(/[?/]/)[0]) || 'home' : r.name; };
+// Redraw the current page in place: no transition, no jump to the top.
+function redraw(name) {
+  const y = scrollY; heroCleanup?.(); (PAGES[name] || home)(); reveal(); $$('.reveal').forEach(el => el.classList.add('in')); renderDock(); updateNav(name); scrollTo({ top: y, behavior: 'instant' });
+}
+const idle = async () => { while (rulerBusy && Date.now() - rulerBusy < 5000) await new Promise(ok => setTimeout(ok, 160)); };   // don't redraw under a finger
 async function loadRemote() {
   if (!sb) return;
   try {
-    const [{ data: rows, error }, mine, sess] = await Promise.all([
-      sb.from('cs_cars').select(COLS).order('created_ms', { ascending: false }).limit(2000),
+    const wasAuth = remote;
+    const rest = Promise.all([
       sb.rpc('cs_my_likes', { p_token: TOKEN }),
       sb.auth.getSession(),
       sb.rpc('cs_my_cars', { p_token: TOKEN }).then(r => { myCars = new Set(r.data || []); }),
       sb.rpc('cs_gone_list').then(r => { goneCount = r.error ? null : new Map((r.data || []).map(x => [x.car_id, x.n])); }),
-      sb.rpc('cs_week_top', { p_limit: 50 }).then(r => { weekTop = r.error ? null : (r.data || []); }),
+      sb.rpc('cs_week_top', { p_limit: 50 }).then(r => { weekTop = r.error ? null : (r.data || []); if (weekTop) store.set('weekTop', weekTop); }),
       sb.rpc('cs_get_profile', { p_token: TOKEN }).then(r => { if (r.data) { profile = r.data; if (profile.nickname) nickname = profile.nickname; store.set('profile', profile); } })
     ]);
+    rest.catch(() => {});
+    // 1. the shells, as soon as they arrive
+    const { data: rows, error } = await sb.from('cs_cars').select(COLS).order('created_ms', { ascending: false }).limit(2000);
     if (error || !rows || !rows.length) throw error || new Error('empty');
     window.DOU_I18N?.protect(rows.flatMap(r => [r.name, r.by_name, r.note]).concat(profile?.nickname || ''));
+    const list = rows.map(fromRow), changed = viewSig(list) !== viewSig(CARS), waited = !carsReady;
     CARS.length = 0; BY_ID.clear(); addKits();
-    rows.map(fromRow).forEach(c => { CARS.push(c); BY_ID.set(c.id, c); });
-    liked = new Set(mine.data || []);
-    remote = true;
+    list.forEach(c => { CARS.push(c); BY_ID.set(c.id, c); });
+    carsReady = true; store.set('cars', { v: 1, t: Date.now(), list });
+    await idle();
+    let page = under();
+    if (page === 'library' && $('#grid')) { if (changed || waited) renderGrid(true, true); }
+    else if (page === 'setup') { if (boardCar) { renderShellBox(); drawBoard(); } }
+    else if (changed && ['home', 'rank', 'sale', 'saved', 'compare', 'u'].includes(page)) redraw(page);
+    if (route().name === 'car' && !sheetOpen) openDetail(decodeURIComponent(route().arg || ''));
+    // 2. everything about this visitor
+    const [mine, sess] = await rest;
+    liked = new Set(mine.data || []); remote = true;
     await checkAdmin(sess.data.session);
-    footMeta();
-    loadActivity(); pullGarage();
-    while (rulerBusy && Date.now() - rulerBusy < 5000) await new Promise(ok => setTimeout(ok, 160));   // don't redraw under a finger
-    if (bindFinder.s) await new Promise(ok => setTimeout(ok, 260));
-    const r = route();
-    currentPage = null;
-    if (r.name === 'car') { renderPage((lastPage.replace(/^#\/?/, '').split(/[?/]/)[0]) || 'home'); openDetail(decodeURIComponent(r.arg || '')); }
-    else render();
-  } catch (e) { console.warn('Supabase unavailable, using snapshot', e); }
+    footMeta(); loadActivity(); pullGarage();
+    await idle();
+    page = under();
+    if (['me', 'submit', 'edit', 'u', 'compare', 'rank'].includes(page) || (wasAuth && page === 'saved')) redraw(page);
+    else if (page === 'home' && !($('#featured')?.getAttribute('href') || '').endsWith(featuredCar().id)) redraw(page);
+    if (route().name === 'car' && sheetOpen) {
+      const id = decodeURIComponent(route().arg || ''), c = BY_ID.get(id);
+      if (!c || c.kit) return;
+      if (isAdmin || myCars.has(id) || liked.has(id) || c.forSale || detailFor?.auth !== loggedIn()) { const y = $('.sheet-body').scrollTop; showDetail(id); $('.sheet-body').scrollTop = y; }
+      else { loadComments(id); countView(id); }
+    }
+  } catch (e) { console.warn('Supabase unavailable, using saved list', e); if (!carsReady) { carsReady = true; if (under() === 'library' && $('#grid')) renderGrid(true, true); } }
 }
 async function checkAdmin(session) {
   isAdmin = false;
@@ -2305,7 +2371,7 @@ function submitPage(car = null) {
     try {
       if (files.cover || files.finished || scan || files.parts.some(f => typeof f !== 'string')) btn.textContent = '正在上传图片…';
       const one = async f => typeof f === 'string' ? f : upload((await compress(f, 1800, .82)).blob);
-      if (files.cover) { const big = await compress(files.cover, 1800, .82), small = await compress(files.cover, 720, .78); p.cover = await upload(big.blob); p.thumb = await upload(small.blob); p.ratio = +(big.w / big.h).toFixed(3); }
+      if (files.cover) { const big = await compress(files.cover, 1800, .82), small = await compress(files.cover, 560, .76); p.cover = await upload(big.blob); p.thumb = await upload(small.blob); p.ratio = +(big.w / big.h).toFixed(3); }
       if (files.finished) p.finished = await one(files.finished);
       if (scan) p.scan = await one(files.scan);
       if (partsChanged) { p.parts = []; for (const f of files.parts) p.parts.push(await one(f)); }
@@ -2342,7 +2408,7 @@ function submitPage(car = null) {
     const step = () => { btn.textContent = `正在上传图片 ${++done}/${total}…`; };
     try {
       btn.textContent = '正在处理图片…';
-      const big = await compress(files.cover, 1800, .82), small = await compress(files.cover, 720, .78);
+      const big = await compress(files.cover, 1800, .82), small = await compress(files.cover, 560, .76);
       const cover = await upload(big.blob); step(); const thumb = await upload(small.blob); step();
       const one = async f => { const r = await upload((await compress(f, 1800, .82)).blob); step(); return r; };
       const finished = files.finished ? await one(files.finished) : '';
@@ -2518,7 +2584,7 @@ function renderPage(name) {
   heroCleanup?.();
   const fn = PAGES[name] || home;
   const go = () => { fn(); currentPage = location.hash || '#/'; if (route().name === 'car') currentPage = lastPage; reveal(); renderDock(); updateNav(name); };
-  if (document.startViewTransition && !reduceMotion && currentPage) {
+  if (document.startViewTransition && !reduceMotion && currentPage && innerWidth > 900) {   // phones switch pages at once
     // A second navigation during the animation skips the first one; that's expected, so don't log it as an error.
     const vt = document.startViewTransition(go); [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => p && p.catch(() => {}));
   } else go();
